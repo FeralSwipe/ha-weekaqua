@@ -176,6 +176,7 @@
         "title": "Jadval qadamini qoʻshish yoki yangilash",
         "description": "Yoqish qadamlari oʻz vaqtida asta yonishni boshlaydi. Oʻchirish qadamlari oʻz vaqtida toʻliq oʻchgan boʻladi: ularning silliq oʻtishi oldinroq boshlanadi (masalan, 60 min silliq oʻtishli 21:00 dagi Oʻchirish 20:00 da xiralasha boshlaydi). Mavjud vaqtga (yoki oʻsha quyosh chiqishi/botishi va siljishga) qadam saqlansa, u almashtiriladi. {general}\n\nJoriy jadval:\n{steps}",
         "data": {
+          "controller": "Jadval boshqaruvi",
           "time": "Vaqt",
           "target": "Andoza",
           "brightness": "Yorqinlik",
@@ -187,6 +188,7 @@
           "offset": "Quyosh chiqishi/botishidan siljish"
         },
         "data_description": {
+          "controller": "Tanlov butun jadvalga tatbiq etiladi. Chiroq har kuni belgilangan vaqtda bir marta yoqiladi va o‘chadi. Preset va yorqinlik yorug‘likni belgilaydi. Yoqish qadamidagi o‘tish muddati tong va oqshom uchun qo‘llanadi.",
           "brightness": "Oʻchirish uchun hisobga olinmaydi.",
           "fade": "Yoqish: qadam vaqtidan boshlab tong qancha davom etadi. Oʻchirish: shom qadam vaqtidan qancha oldin boshlanadi. 0 = darhol oʻtish.",
           "curve": "Faqat qadamda silliq oʻtish boʻlsa ishlatiladi.",
@@ -375,17 +377,10 @@
       },
       "schedule": {
         "title": "Jadval",
-        "description": "Boshqaruv: {mode}\n\n{steps}\n\nO‘zgarishlar jadval saqlangandan keyin kuchga kiradi.",
+        "description": "Boshqaruv: {mode}\n\n{steps}",
         "menu_options": {
-          "schedule_use_ha": "Home Assistant boshqaruviga o‘tish",
-          "schedule_use_lamp": "Chiroq boshqaruviga o‘tish (Week Aqua)",
           "add_schedule": "Qadam qoʻshish yoki yangilash",
-          "remove_schedule": "Qadamlarni oʻchirib tashlash",
-          "lamp_add_on": "Yoqishni qo‘shish",
-          "lamp_add_off": "O‘chirishni qo‘shish",
-          "lamp_edit": "Qadamni tahrirlash",
-          "lamp_remove": "Qadamni o‘chirish",
-          "schedule_save": "Jadvalni saqlash"
+          "remove_schedule": "Qadamlarni oʻchirib tashlash"
         }
       },
       "light_settings": {
@@ -394,38 +389,6 @@
           "fade": "Silliq oʻtish mayinligi va egri chizigʻi",
           "power": "Quvvat cheklovi",
           "display": "Slayder yoki raqam kiritish"
-        }
-      },
-      "lamp_edit": {
-        "title": "Qadamni tahrirlash",
-        "data": {
-          "step": "Qadam"
-        }
-      },
-      "lamp_remove": {
-        "title": "Qadamni o‘chirish",
-        "data": {
-          "step": "Qadam"
-        }
-      },
-      "lamp_step": {
-        "title": "Qadam",
-        "description": "{action}",
-        "data": {
-          "time": "Vaqt",
-          "days": "Hafta kunlari",
-          "ramp": "O‘tish (daqiqa)",
-          "red": "R",
-          "green": "G",
-          "blue": "B",
-          "uv": "UV"
-        }
-      },
-      "schedule_invalid": {
-        "title": "Chiroq qadamlarini tekshirish",
-        "description": "Tanlangan har bir kun uchun bitta yoqish va undan keyin bitta o‘chirish qadami kerak. O‘chirish vaqti 00:00 bo‘lsa, u kun oxirini anglatadi.",
-        "menu_options": {
-          "schedule": "Jadvalga qaytish"
         }
       }
     },
@@ -441,7 +404,11 @@
       "co2_entity_missing": "CO₂ ni yoqib-oʻchiradigan obyektni tanlang.",
       "co2_not_switchable": "CO₂ boshqaruvi uchun sensor emas, yoqib-oʻchirsa boʻladigan obyekt (kalit, chiroq yoki mantiqiy kiritish) kerak.",
       "co2_backstop_required": "Avval rozetkaning oʻzida oʻchirish jadvali yoki avtomatik oʻchirishni sozlang, keyin bu belgini qoʻying.",
-      "temp_back_high": "Xiralashtirish harorati dan past boʻlishi kerak."
+      "temp_back_high": "Xiralashtirish harorati dan past boʻlishi kerak.",
+      "lamp_fixed_time": "Chiroq boshqaruvi uchun belgilangan vaqtni tanlang.",
+      "lamp_ramp": "Chiroqda 0, 30, 60, 90, 120 yoki 150 daqiqalik o‘tish mumkin.",
+      "lamp_preset_missing": "Mavjud presetni tanlang.",
+      "invalid_device_steps": "Chiroqqa har kuni bitta yoqish va undan keyin bitta o‘chirish qadami kerak. O‘chirish vaqti 00:00 bo‘lsa, u kun oxirini anglatadi."
     },
     "abort": {
       "loaded": "{name} endi chiroqda. Uni qurilma sahifasidagi slayderlar bilan sozlang (Quvvat sensori jami quvvatni jonli koʻrsatadi), keyin Sozlash → Andozalar → Andozani tahrirlash → {name} → Chiroq hozir koʻrsatayotganini unga saqlash ni oching.",
@@ -1033,6 +1000,12 @@
       "options": {
         "yes": "Ha",
         "no": "Yoʻq"
+      }
+    },
+    "schedule_controller": {
+      "options": {
+        "home_assistant": "Home Assistant",
+        "device": "Chiroq boshqaruvi"
       }
     }
   }

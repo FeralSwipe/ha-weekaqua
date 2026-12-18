@@ -176,6 +176,7 @@
         "title": "Add or update a schedule step",
         "description": "On steps start fading in at their time. Off steps are fully off at their time: their fade starts earlier (e.g. Off at 21:00 with a 60 min fade starts dimming at 20:00). Saving a step at a time that already exists (or with the same sunrise/sunset and offset) replaces it. {general}\n\nCurrent schedule:\n{steps}",
         "data": {
+          "controller": "Schedule controller",
           "time": "Time",
           "target": "Preset",
           "brightness": "Brightness",
@@ -187,6 +188,7 @@
           "offset": "Offset from sunrise/sunset"
         },
         "data_description": {
+          "controller": "This applies to the whole schedule. The lamp runs one fixed-time On and Off step per day. Preset and brightness set the lamp output. The On fade sets the shared sunrise and sunset duration.",
           "brightness": "Ignored for Off.",
           "fade": "On: how long the sunrise takes from the step's time. Off: how long before the step's time the sunset starts. 0 = switch instantly.",
           "curve": "Only used when the step fades.",
@@ -375,17 +377,10 @@
       },
       "schedule": {
         "title": "Schedule",
-        "description": "Controller: {mode}\n\n{steps}\n\nChanges take effect when you save the schedule.",
+        "description": "Controller: {mode}\n\n{steps}",
         "menu_options": {
-          "schedule_use_ha": "Switch to Home Assistant",
-          "schedule_use_lamp": "Switch to the lamp (Week Aqua)",
           "add_schedule": "Add or update a step",
-          "remove_schedule": "Remove steps",
-          "lamp_add_on": "Add On step",
-          "lamp_add_off": "Add Off step",
-          "lamp_edit": "Edit step",
-          "lamp_remove": "Remove step",
-          "schedule_save": "Save schedule"
+          "remove_schedule": "Remove steps"
         }
       },
       "light_settings": {
@@ -394,38 +389,6 @@
           "fade": "Fade smoothness and curve",
           "power": "Power limit",
           "display": "Slider or number input"
-        }
-      },
-      "lamp_edit": {
-        "title": "Edit step",
-        "data": {
-          "step": "Step"
-        }
-      },
-      "lamp_remove": {
-        "title": "Remove step",
-        "data": {
-          "step": "Step"
-        }
-      },
-      "lamp_step": {
-        "title": "Step",
-        "description": "{action}",
-        "data": {
-          "time": "Time",
-          "days": "Days",
-          "ramp": "Sunrise and sunset (minutes)",
-          "red": "R",
-          "green": "G",
-          "blue": "B",
-          "uv": "UV"
-        }
-      },
-      "schedule_invalid": {
-        "title": "Check the lamp steps",
-        "description": "Each selected day needs one On step followed by one Off step. An Off time of 00:00 means the end of the day.",
-        "menu_options": {
-          "schedule": "Back to schedule"
         }
       }
     },
@@ -441,7 +404,11 @@
       "co2_entity_missing": "Choose the entity that switches your CO₂.",
       "co2_not_switchable": "CO₂ control needs an entity that can be switched (a switch, light or input boolean), not a sensor.",
       "co2_backstop_required": "Set up an off schedule or auto-off in the plug itself first, then tick this box.",
-      "temp_back_high": "Must be lower than the temperature to dim above."
+      "temp_back_high": "Must be lower than the temperature to dim above.",
+      "lamp_fixed_time": "Choose a fixed time for the lamp controller.",
+      "lamp_ramp": "The lamp supports fades of 0, 30, 60, 90, 120 or 150 minutes.",
+      "lamp_preset_missing": "Choose an available preset.",
+      "invalid_device_steps": "The lamp needs one On and one later Off step per day. An Off time of 00:00 means the end of the day."
     },
     "abort": {
       "loaded": "{name} is now on the light. Adjust it with the sliders on the device page (the Power sensor shows the total live), then open Configure → Presets → Edit a preset → {name} → Save what the light shows now into it.",
@@ -1033,6 +1000,12 @@
       "options": {
         "yes": "Yes",
         "no": "No"
+      }
+    },
+    "schedule_controller": {
+      "options": {
+        "home_assistant": "Home Assistant",
+        "device": "Lamp controller"
       }
     }
   }

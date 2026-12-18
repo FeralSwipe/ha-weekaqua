@@ -201,11 +201,6 @@ class WeekAquaOptionsFlow(OptionsFlow):
     _editing: str = ""
     _prefill: dict[str, Any] | None = None
     _pending: dict[str, Any] = {}
-    _schedule_mode: str | None = None
-    _ha_steps: list[dict[str, Any]] | None = None
-    _lamp_steps: list[dict[str, Any]] | None = None
-    _lamp_edit_index: int | None = None
-    _lamp_step: dict[str, Any]
 
     def _custom(self) -> dict[str, dict]:
         return dict(self.config_entry.options.get(CONF_PRESETS, {}))
@@ -242,128 +237,66 @@ class WeekAquaOptionsFlow(OptionsFlow):
     async def async_step_schedule(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Show the steps for the selected controller."""
-        mode = self._schedule_mode or self._device_schedule_settings()["mode"]
-        if mode == MODE_DEVICE:
-            menu = ["schedule_use_ha", "lamp_add_on", "lamp_add_off"]
-            steps = list(self._lamp_step_choices().values())
-            if steps:
-                menu += ["lamp_edit", "lamp_remove"]
-        else:
-            menu = ["schedule_use_lamp", "add_schedule"]
-            presets = self.config_entry.runtime_data.presets
-            steps = [describe_step(self._resolved(step), presets) for step in self._ha_schedule_steps()]
-            if steps:
-                menu.append("remove_schedule")
-        if self._schedule_mode is not None or self._ha_steps is not None or self._lamp_steps is not None:
-            menu.append("schedule_save")
+        settings = self._device_schedule_settings()
+        mode = settings["mode"]
+        rows = self._schedule_rows(mode)
+        menu = ["add_schedule"]
+        if rows:
+            menu.append("remove_schedule")
         return self.async_show_menu(step_id="schedule", menu_options=menu, description_placeholders={
             "mode": "Week Aqua" if mode == MODE_DEVICE else "Home Assistant",
-            "steps": "\n".join(steps) or t("no_steps_yet"),
+            "steps": "\n".join(rows.values()) or t("no_steps_yet"),
         })
 
     def _device_schedule_settings(self) -> dict[str, Any]:
         return schedule_settings(self.config_entry.options.get(CONF_DEVICE_SCHEDULE, {}))
 
-    def _ha_schedule_steps(self) -> list[dict[str, Any]]:
-        return self._ha_steps if self._ha_steps is not None else self._steps()
+    def _schedule_rows(self, mode: str) -> dict[str, str]:
+        if mode == MODE_DEVICE:
+            return {
+                str(index): f"{step['time']} · {t(step['action'])} · {', '.join(day_name(day) for day in step['days'])}"
+                for index, step in enumerate(schedule_steps(self._device_schedule_settings()))
+            }
+        presets = self.config_entry.runtime_data.presets
+        return {step_key(step): describe_step(self._resolved(step), presets) for step in self._steps()}
 
-    def _lamp_schedule_steps(self) -> list[dict[str, Any]]:
-        return self._lamp_steps if self._lamp_steps is not None else schedule_steps(self._device_schedule_settings())
-
-    async def _select_schedule_controller(self, mode: str) -> ConfigFlowResult:
-        current = self._device_schedule_settings()["mode"]
-        self._schedule_mode = mode if mode != current else None
-        return await self.async_step_schedule()
-
-    async def async_step_schedule_use_ha(self, user_input=None) -> ConfigFlowResult:
-        return await self._select_schedule_controller(MODE_HA)
-
-    async def async_step_schedule_use_lamp(self, user_input=None) -> ConfigFlowResult:
-        return await self._select_schedule_controller(MODE_DEVICE)
-
-    def _lamp_step_choices(self) -> dict[str, str]:
-        return {
-            str(index): f"{step['time']} · {t(step['action'])} · {', '.join(day_name(day) for day in step['days'])}"
-            for index, step in enumerate(self._lamp_schedule_steps())
-        }
-
-    async def async_step_lamp_add_on(self, user_input=None) -> ConfigFlowResult:
-        self._lamp_edit_index = None
-        self._lamp_step = {"action": "on", "time": "09:00", "days": [], "ramp": 0,
-                           **{key: DEFAULT_PROFILE[key] for key in CHANNELS}}
-        return await self.async_step_lamp_step()
-
-    async def async_step_lamp_add_off(self, user_input=None) -> ConfigFlowResult:
-        self._lamp_edit_index = None
-        self._lamp_step = {"action": "off", "time": "21:00", "days": []}
-        return await self.async_step_lamp_step()
-
-    async def async_step_lamp_edit(self, user_input=None) -> ConfigFlowResult:
-        if user_input is not None:
-            self._lamp_edit_index = int(user_input["step"])
-            self._lamp_step = self._lamp_schedule_steps()[self._lamp_edit_index]
-            return await self.async_step_lamp_step()
-        return self.async_show_form(step_id="lamp_edit", data_schema=vol.Schema({
-            vol.Required("step"): vol.In(self._lamp_step_choices()),
-        }))
-
-    async def async_step_lamp_remove(self, user_input=None) -> ConfigFlowResult:
-        if user_input is not None:
-            steps = list(self._lamp_schedule_steps())
-            steps.pop(int(user_input["step"]))
-            self._lamp_steps = steps
-            return await self.async_step_schedule()
-        return self.async_show_form(step_id="lamp_remove", data_schema=vol.Schema({
-            vol.Required("step"): vol.In(self._lamp_step_choices()),
-        }))
-
-    async def async_step_lamp_step(self, user_input=None) -> ConfigFlowResult:
-        step = self._lamp_step
-        errors = {}
-        if user_input is not None:
-            step = {**step, **user_input, "time": user_input["time"][:5], "days": list(map(int, user_input["days"]))}
-            if not step["days"]:
-                errors["days"] = "no_days"
-            else:
-                steps = list(self._lamp_schedule_steps())
-                if self._lamp_edit_index is None:
-                    steps.append(step)
-                else:
-                    steps[self._lamp_edit_index] = step
-                self._lamp_steps = steps
-                return await self.async_step_schedule()
-        at = "00:00" if step["time"] == "24:00" else step["time"]
-        fields = {
-            vol.Required("time", default=f"{at}:00"): TimeSelector(),
-            vol.Required("days", default=list(map(str, step["days"]))): SelectSelector(SelectSelectorConfig(
-                options=[SelectOptionDict(value=str(i), label=day_name(i)) for i in ALL_DAYS],
-                multiple=True, mode=SelectSelectorMode.LIST, translation_key="step_days",
-            )),
-        }
-        if step["action"] == "on":
-            fields[vol.Required("ramp", default=step["ramp"])] = vol.In(RAMP_MINUTES)
-            fields.update({vol.Required(key, default=step[key]): PERCENT_SLIDER for key in CHANNELS})
-        return self.async_show_form(step_id="lamp_step", data_schema=vol.Schema(fields), errors=errors,
-                                    description_placeholders={"action": t(step["action"])})
-
-    async def async_step_schedule_save(self, user_input=None) -> ConfigFlowResult:
-        changes = {}
-        if self._ha_steps is not None:
-            changes[CONF_SCHEDULE] = self._ha_steps
-        if self._schedule_mode is not None or self._lamp_steps is not None:
-            settings = self._device_schedule_settings()
-            settings["mode"] = self._schedule_mode or settings["mode"]
-            try:
-                if self._lamp_steps is not None or settings["mode"] == MODE_DEVICE:
-                    settings["steps"] = STEPS_SCHEMA(self._lamp_schedule_steps())
-            except vol.Invalid:
-                return await self.async_step_schedule_invalid()
-            changes[CONF_DEVICE_SCHEDULE] = settings
-        return self._save(**changes)
-
-    async def async_step_schedule_invalid(self, user_input=None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="schedule_invalid", menu_options=["schedule"])
+    def _update_lamp_step(self, settings: dict[str, Any], values: dict[str, Any]) -> dict[str, str]:
+        if values.get("when", "time") != "time":
+            return {"when": "lamp_fixed_time"}
+        action = "off" if values["target"] == OFF_TARGET else "on"
+        selected_days = {int(day) for day in values["days"]}
+        existing = schedule_steps(settings)
+        time = values["time"][:5]
+        step = {"action": action, "time": time, "days": sorted(selected_days)}
+        steps = [
+            {**old, "days": sorted(set(old["days"]) - selected_days)}
+            if old["action"] == action else old
+            for old in existing
+        ]
+        if action == "on":
+            ramp = values.get("fade", 0)
+            if ramp not in RAMP_MINUTES:
+                return {"fade": "lamp_ramp"}
+            levels = self.config_entry.runtime_data.presets.get(values["target"])
+            if levels is None:
+                return {"target": "lamp_preset_missing"}
+            brightness = values.get("brightness", 100)
+            step.update({
+                channel: round(level * brightness / MAX_LEVEL)
+                for channel, level in zip(CHANNELS, levels, strict=True)
+            })
+            step["ramp"] = int(ramp)
+            off_days = {day for old in existing if old["action"] == "off" for day in old["days"]}
+            new_days = selected_days - off_days
+            if new_days:
+                off = DEFAULT_PROFILE["off"] if time < DEFAULT_PROFILE["off"] else "00:00"
+                steps.append({"action": "off", "time": off, "days": sorted(new_days)})
+        steps.append(step)
+        try:
+            settings["steps"] = STEPS_SCHEMA([item for item in steps if item["days"]])
+        except vol.Invalid:
+            return {"base": "invalid_device_steps"}
+        return {}
 
     async def async_step_tank(
         self, user_input: dict[str, Any] | None = None
@@ -447,17 +380,25 @@ class WeekAquaOptionsFlow(OptionsFlow):
     async def async_step_add_schedule(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        settings = self._device_schedule_settings()
+        current_mode = settings["mode"]
+        mode = (user_input or {}).get("controller", current_mode)
         errors: dict[str, str] = {}
-        if user_input is not None:
+        if user_input is not None and not user_input["days"]:
+            errors["days"] = "no_days"
+        elif user_input is not None and mode == MODE_DEVICE:
+            errors = self._update_lamp_step(settings, user_input)
+            if not errors:
+                settings["mode"] = MODE_DEVICE
+                return self._save(**{CONF_DEVICE_SCHEDULE: settings})
+        elif user_input is not None:
             when = user_input.get("when", "time")
             sun_step = {"anchor": when, "offset": int(user_input.get("offset", 0))} if when != "time" else None
             at = (
                 resolve_sun_time(self.hass, sun_step, dt_util.now().date()) if sun_step else user_input["time"][:5]
             ) or "12:00"
             hh, mm = (int(x) for x in at.split(":")[:2])
-            if not user_input["days"]:
-                errors["days"] = "no_days"
-            elif user_input["target"] == "__off__" and hh * 60 + mm < float(user_input.get("fade", 0)):
+            if user_input["target"] == OFF_TARGET and hh * 60 + mm < float(user_input.get("fade", 0)):
                 errors["fade"] = "fade_before_midnight"
             else:
                 step = {
@@ -472,12 +413,13 @@ class WeekAquaOptionsFlow(OptionsFlow):
                     step["curve"] = user_input["curve"]
                 if user_input.get("smoothness", "default") != "default":
                     step["smoothness"] = SMOOTH_SECONDS.get(user_input["smoothness"], user_input["smoothness"])
-                # One step per time: saving the same time again replaces it.
-                # One step per time (or per sun anchor + offset): saving it again replaces it
-                steps = [s for s in self._ha_schedule_steps() if step_key(s) != step_key(step)] + [step]
+                # Replace a step with the same time or sun anchor and offset.
+                steps = [s for s in self._steps() if step_key(s) != step_key(step)] + [step]
                 steps.sort(key=lambda s: s.get("time") or "")
-                self._ha_steps = steps
-                return await self.async_step_schedule()
+                changes = {CONF_SCHEDULE: steps}
+                if current_mode == MODE_DEVICE:
+                    changes[CONF_DEVICE_SCHEDULE] = {**settings, "mode": MODE_HA}
+                return self._save(**changes)
 
         presets = self.config_entry.runtime_data.ordered_presets()
         targets = [SelectOptionDict(value=OFF_TARGET, label=t("off"))] + [
@@ -503,6 +445,9 @@ class WeekAquaOptionsFlow(OptionsFlow):
         defaults = user_input or {}
         schema = vol.Schema(
             {
+                vol.Required("controller", default=mode): SelectSelector(SelectSelectorConfig(
+                    options=[MODE_HA, MODE_DEVICE], mode=SelectSelectorMode.LIST, translation_key="schedule_controller",
+                )),
                 vol.Required("when", default=defaults.get("when", "time")): SelectSelector(
                     SelectSelectorConfig(
                         translation_key="step_when",
@@ -538,7 +483,7 @@ class WeekAquaOptionsFlow(OptionsFlow):
                 ),
             }
         )
-        current = "\n".join(describe_step(self._resolved(s), presets) for s in self._ha_schedule_steps()) or t("none_yet")
+        current = "\n".join(self._schedule_rows(mode).values()) or t("none_yet")
         acc = self.config_entry.runtime_data.acclimation
         if acc is not None and acc.running:
             current += f"\n(Acclimation is running: {acc.summary()}. These are your normal values; see Configure → Acclimation.)"
@@ -552,17 +497,24 @@ class WeekAquaOptionsFlow(OptionsFlow):
     async def async_step_remove_schedule(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        steps = self._ha_schedule_steps()
+        settings = self._device_schedule_settings()
+        mode = settings["mode"]
+        errors = {}
         if user_input is not None:
             remove = set(user_input["remove"])
-            self._ha_steps = [s for s in steps if step_key(s) not in remove]
-            return await self.async_step_schedule()
-        presets = self.config_entry.runtime_data.presets
-        options = [
-            SelectOptionDict(value=step_key(s), label=describe_step(self._resolved(s), presets)) for s in steps
-        ]
+            if mode == MODE_HA:
+                return self._save(**{CONF_SCHEDULE: [step for step in self._steps() if step_key(step) not in remove]})
+            remaining = [step for index, step in enumerate(schedule_steps(settings)) if str(index) not in remove]
+            try:
+                settings["steps"] = STEPS_SCHEMA(remaining)
+            except vol.Invalid:
+                errors["base"] = "invalid_device_steps"
+            else:
+                return self._save(**{CONF_DEVICE_SCHEDULE: settings})
+        options = [SelectOptionDict(value=key, label=label) for key, label in self._schedule_rows(mode).items()]
         return self.async_show_form(
             step_id="remove_schedule",
+            errors=errors,
             data_schema=vol.Schema(
                 {
                     vol.Required("remove", default=[]): SelectSelector(

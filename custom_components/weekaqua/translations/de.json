@@ -176,6 +176,7 @@
         "title": "Zeitplanschritt hinzufügen oder ändern",
         "description": "Ein-Schritte beginnen zu ihrer Uhrzeit mit dem Hochdimmen. Aus-Schritte sind zu ihrer Uhrzeit ganz aus: Ihre Überblendung beginnt früher (z. B. Aus um 21:00 mit 60 min Überblendung beginnt um 20:00 zu dimmen). Ein Schritt mit einer bereits vorhandenen Uhrzeit (oder mit demselben Sonnenauf-/-untergang und Versatz) ersetzt den bisherigen. {general}\n\nAktueller Zeitplan:\n{steps}",
         "data": {
+          "controller": "Zeitplansteuerung",
           "time": "Uhrzeit",
           "target": "Preset",
           "brightness": "Helligkeit",
@@ -187,6 +188,7 @@
           "offset": "Versatz zum Sonnenauf-/-untergang"
         },
         "data_description": {
+          "controller": "Die Auswahl gilt für den gesamten Zeitplan. Die Lampe führt pro Tag je einen Ein- und Ausschaltschritt zu festen Zeiten aus. Preset und Helligkeit bestimmen das Licht. Die Übergangsdauer des Einschaltschritts gilt für Sonnenauf- und Sonnenuntergang.",
           "brightness": "Wird bei Aus ignoriert.",
           "fade": "Ein: wie lange der Sonnenaufgang ab der Uhrzeit des Schritts dauert. Aus: wie lange vor der Uhrzeit des Schritts der Sonnenuntergang beginnt. 0 = sofort schalten.",
           "curve": "Nur, wenn der Schritt überblendet.",
@@ -375,17 +377,10 @@
       },
       "schedule": {
         "title": "Zeitplan",
-        "description": "Steuerung: {mode}\n\n{steps}\n\nÄnderungen werden beim Speichern des Zeitplans wirksam.",
+        "description": "Steuerung: {mode}\n\n{steps}",
         "menu_options": {
-          "schedule_use_ha": "Zu Home Assistant wechseln",
-          "schedule_use_lamp": "Zur Lampe wechseln (Week Aqua)",
           "add_schedule": "Schritt hinzufügen oder ändern",
-          "remove_schedule": "Schritte entfernen",
-          "lamp_add_on": "Einschalten hinzufügen",
-          "lamp_add_off": "Ausschalten hinzufügen",
-          "lamp_edit": "Schritt bearbeiten",
-          "lamp_remove": "Schritt entfernen",
-          "schedule_save": "Zeitplan speichern"
+          "remove_schedule": "Schritte entfernen"
         }
       },
       "light_settings": {
@@ -394,38 +389,6 @@
           "fade": "Feinheit und Kurve der Überblendung",
           "power": "Leistungsgrenze",
           "display": "Schieberegler oder Zahleneingabe"
-        }
-      },
-      "lamp_edit": {
-        "title": "Schritt bearbeiten",
-        "data": {
-          "step": "Schritt"
-        }
-      },
-      "lamp_remove": {
-        "title": "Schritt entfernen",
-        "data": {
-          "step": "Schritt"
-        }
-      },
-      "lamp_step": {
-        "title": "Schritt",
-        "description": "{action}",
-        "data": {
-          "time": "Uhrzeit",
-          "days": "Wochentage",
-          "ramp": "Überblendung (Minuten)",
-          "red": "R",
-          "green": "G",
-          "blue": "B",
-          "uv": "UV"
-        }
-      },
-      "schedule_invalid": {
-        "title": "Lampenschritte prüfen",
-        "description": "Jeder ausgewählte Tag braucht einen Einschalt- und danach einen Ausschaltschritt. 00:00 bedeutet beim Ausschalten das Tagesende.",
-        "menu_options": {
-          "schedule": "Zurück zum Zeitplan"
         }
       }
     },
@@ -441,7 +404,11 @@
       "co2_entity_missing": "Wähle die Entität, die dein CO₂ schaltet.",
       "co2_not_switchable": "Die CO₂-Steuerung braucht eine schaltbare Entität (Schalter, Licht oder Input Boolean), keinen Sensor.",
       "co2_backstop_required": "Richte zuerst einen Aus-Zeitplan oder eine automatische Abschaltung in der Steckdose selbst ein und setze dann dieses Häkchen.",
-      "temp_back_high": "Muss niedriger sein als die Temperatur, ab der gedimmt wird."
+      "temp_back_high": "Muss niedriger sein als die Temperatur, ab der gedimmt wird.",
+      "lamp_fixed_time": "Für die Lampensteuerung ist eine feste Uhrzeit erforderlich.",
+      "lamp_ramp": "Die Lampe unterstützt Übergänge von 0, 30, 60, 90, 120 oder 150 Minuten.",
+      "lamp_preset_missing": "Wähle ein verfügbares Preset.",
+      "invalid_device_steps": "Die Lampe braucht pro Tag einen Einschalt- und danach einen Ausschaltschritt. 00:00 beim Ausschalten bezeichnet das Tagesende."
     },
     "abort": {
       "loaded": "{name} ist jetzt auf der Lampe. Passe es mit den Schiebereglern auf der Geräteseite an (der Sensor Leistung zeigt die Gesamtleistung live) und öffne dann Konfigurieren → Presets → Preset bearbeiten → {name} → Aktuelle Anzeige der Lampe darin speichern.",
@@ -1033,6 +1000,12 @@
       "options": {
         "yes": "Ja",
         "no": "Nein"
+      }
+    },
+    "schedule_controller": {
+      "options": {
+        "home_assistant": "Home Assistant",
+        "device": "Lampensteuerung"
       }
     }
   }
