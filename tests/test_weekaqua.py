@@ -388,26 +388,48 @@ async def test_device_schedule_retries_failed_upload_and_validates_profiles(hass
 
 async def test_device_schedule_options_form(hass, client):
     entry = await setup(hass)
-    flow = await hass.config_entries.options.async_init(entry.entry_id)
-    flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "schedule"})
-    flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "device_schedule"})
-    assert flow["type"] is FlowResultType.MENU
+    original = dict(entry.options)
     advance = hass.config_entries.options.async_configure
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await advance(flow["flow_id"], {"next_step_id": "schedule"})
+    assert flow["menu_options"] == ["schedule_use_lamp", "add_schedule"]
+    flow = await advance(flow["flow_id"], {"next_step_id": "schedule_use_lamp"})
+    assert flow["type"] is FlowResultType.MENU
+    assert flow["step_id"] == "schedule"
+    assert flow["description_placeholders"]["mode"] == "Week Aqua"
+    assert flow["menu_options"] == [
+        "schedule_use_ha", "lamp_add_on", "lamp_add_off", "lamp_edit", "lamp_remove", "schedule_save",
+    ]
     flow = await advance(flow["flow_id"], {"next_step_id": "lamp_edit"})
     flow = await advance(flow["flow_id"], {"step": "3"})
     flow = await advance(flow["flow_id"], {"time": "08:00:00", "days": ["5", "6"]})
-    flow = await advance(flow["flow_id"], {"next_step_id": "lamp_save"})
-    invalid = await advance(flow["flow_id"], {"mode": "home_assistant"})
-    assert invalid["errors"] == {"base": "invalid_device_steps"}
-    flow = await advance(flow["flow_id"], {"mode": "back"})
+    flow = await advance(flow["flow_id"], {"next_step_id": "schedule_save"})
+    assert flow["step_id"] == "schedule_invalid"
+    assert entry.options == original
+    assert sent(client) == []
+    flow = await advance(flow["flow_id"], {"next_step_id": "schedule"})
     flow = await advance(flow["flow_id"], {"next_step_id": "lamp_edit"})
     flow = await advance(flow["flow_id"], {"step": "3"})
     flow = await advance(flow["flow_id"], {"time": "00:00:00", "days": ["5", "6"]})
-    flow = await advance(flow["flow_id"], {"next_step_id": "lamp_save"})
-    saved = await advance(flow["flow_id"], {"mode": "home_assistant"})
+    flow = await advance(flow["flow_id"], {"next_step_id": "schedule_use_ha"})
+    assert "lamp_edit" not in flow["menu_options"] and "add_schedule" in flow["menu_options"]
+    assert entry.options == original
+    saved = await advance(flow["flow_id"], {"next_step_id": "schedule_save"})
     assert saved["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["device_schedule"]["mode"] == "home_assistant"
     assert entry.options["device_schedule"]["steps"][3] == {"action": "off", "time": "00:00", "days": [5, 6]}
     assert sent(client) == []
+
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await advance(flow["flow_id"], {"next_step_id": "schedule"})
+    flow = await advance(flow["flow_id"], {"next_step_id": "schedule_use_lamp"})
+    assert entry.options["device_schedule"]["mode"] == "home_assistant"
+    saved = await advance(flow["flow_id"], {"next_step_id": "schedule_save"})
+    assert saved["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.runtime_data.device_schedule.settings["mode"] == "device"
+    assert entry.runtime_data.device_schedule.blocks_ha
+    assert entry.options["device_schedule"]["steps"][3]["days"] == [5, 6]
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
@@ -431,13 +453,15 @@ async def test_schedule_and_display_forms(hass, client):
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     assert flow["menu_options"] == ["presets", "schedule", "acclimation", "co2", "modes", "tank", "alerts", "light_settings"]
     flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "schedule"})
-    assert flow["menu_options"] == ["add_schedule", "device_schedule"]
+    assert flow["menu_options"] == ["schedule_use_lamp", "add_schedule"]
     flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "add_schedule"})
     bad = await hass.config_entries.options.async_configure(flow["flow_id"],
         {"time": "09:30:00", "target": "Fresh", "brightness": 60, "fade": 45, "days": []})
     assert bad["errors"] == {"days": "no_days"}
-    await hass.config_entries.options.async_configure(bad["flow_id"],
+    flow = await hass.config_entries.options.async_configure(bad["flow_id"],
         {"time": "09:30:00", "target": "Fresh", "brightness": 60, "fade": 45, "days": ["0", "1", "2", "3", "4"]})
+    assert "schedule" not in entry.options
+    await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "schedule_save"})
     await hass.async_block_till_done()
     assert entry.options["schedule"] == [{"time": "09:30", "target": "Fresh", "brightness": 60, "fade": 45.0, "days": [0, 1, 2, 3, 4]}]
     st = hass.states.get("switch.b3_0_l600pro_71_schedule")
@@ -445,10 +469,11 @@ async def test_schedule_and_display_forms(hass, client):
 
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "schedule"})
-    assert flow["menu_options"] == ["add_schedule", "remove_schedule", "device_schedule"]
+    assert flow["menu_options"] == ["schedule_use_lamp", "add_schedule", "remove_schedule"]
     assert "09:30 · On · Fresh 60%" in flow["description_placeholders"]["steps"]
     flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "remove_schedule"})
-    await hass.config_entries.options.async_configure(flow["flow_id"], {"remove": ["09:30"]})
+    flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"remove": ["09:30"]})
+    await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "schedule_save"})
     await hass.async_block_till_done()
     assert entry.options["schedule"] == []
 
@@ -620,7 +645,8 @@ async def test_schedule_step_fade_overrides(hass, client, freezer):
         flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "add_schedule"})
         labels = [o["label"] for o in next(v for k, v in flow["data_schema"].schema.items() if str(k) == "curve").config["options"]]
         labels.append(flow["description_placeholders"]["general"])
-        await hass.config_entries.options.async_configure(flow["flow_id"], values)
+        flow = await hass.config_entries.options.async_configure(flow["flow_id"], values)
+        await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "schedule_save"})
         await hass.async_block_till_done()
         return labels
 
@@ -1952,7 +1978,8 @@ async def test_sun_based_steps(hass, client, freezer):
         flow = await hass.config_entries.options.async_init(entry.entry_id)
         flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "schedule"})
         flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "add_schedule"})
-        res = await hass.config_entries.options.async_configure(flow["flow_id"], values)
+        flow = await hass.config_entries.options.async_configure(flow["flow_id"], values)
+        res = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "schedule_save"})
         await hass.async_block_till_done()
         return res
     base = {"time": "08:00:00", "target": "White", "brightness": 100, "fade": 30, "curve": "default",
@@ -1966,7 +1993,8 @@ async def test_sun_based_steps(hass, client, freezer):
     flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "remove_schedule"})
     keys = [o["value"] for o in next(iter(flow["data_schema"].schema.values())).config["options"]]
     assert "sunrise+60" in keys and "sunset-30" in keys and "14:00" in keys
-    await hass.config_entries.options.async_configure(flow["flow_id"], {"remove": ["sunrise+60"]})
+    flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"remove": ["sunrise+60"]})
+    await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "schedule_save"})
     await hass.async_block_till_done()
     assert not any(s.get("anchor") == "sunrise" for s in entry.options["schedule"])
     assert await hass.config_entries.async_unload(entry.entry_id)

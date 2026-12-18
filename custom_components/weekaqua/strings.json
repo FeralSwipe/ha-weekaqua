@@ -140,17 +140,6 @@
   },
   "options": {
     "step": {
-      "device_schedule": {
-        "title": "Lamp schedule steps",
-        "description": "Choose one On and one Off per day. Empty days stay dark. Off at 00:00 means the end of the day.\n\n{mode}\n{steps}",
-        "menu_options": {
-          "lamp_add_on": "Add On step",
-          "lamp_add_off": "Add Off step",
-          "lamp_edit": "Edit step",
-          "lamp_remove": "Remove step",
-          "lamp_save": "Save schedule and choose controller"
-        }
-      },
       "init": {
         "title": "Week Aqua settings",
         "menu_options": {
@@ -386,11 +375,17 @@
       },
       "schedule": {
         "title": "Schedule",
-        "description": "Current schedule:\n{steps}",
+        "description": "Controller: {mode}\n\n{steps}\n\nChanges take effect when you save the schedule.",
         "menu_options": {
+          "schedule_use_ha": "Switch to Home Assistant",
+          "schedule_use_lamp": "Switch to the lamp (Week Aqua)",
           "add_schedule": "Add or update a step",
           "remove_schedule": "Remove steps",
-          "device_schedule": "Schedule controller and lamp profiles"
+          "lamp_add_on": "Add On step",
+          "lamp_add_off": "Add Off step",
+          "lamp_edit": "Edit step",
+          "lamp_remove": "Remove step",
+          "schedule_save": "Save schedule"
         }
       },
       "light_settings": {
@@ -426,10 +421,11 @@
           "uv": "UV"
         }
       },
-      "lamp_save": {
-        "title": "Save schedule and choose controller",
-        "data": {
-          "mode": "Save schedule and choose controller"
+      "schedule_invalid": {
+        "title": "Check the lamp steps",
+        "description": "Each selected day needs one On step followed by one Off step. An Off time of 00:00 means the end of the day.",
+        "menu_options": {
+          "schedule": "Back to schedule"
         }
       }
     },
@@ -445,8 +441,7 @@
       "co2_entity_missing": "Choose the entity that switches your CO₂.",
       "co2_not_switchable": "CO₂ control needs an entity that can be switched (a switch, light or input boolean), not a sensor.",
       "co2_backstop_required": "Set up an off schedule or auto-off in the plug itself first, then tick this box.",
-      "temp_back_high": "Must be lower than the temperature to dim above.",
-      "invalid_device_steps": "Each used day needs one On and one later Off step."
+      "temp_back_high": "Must be lower than the temperature to dim above."
     },
     "abort": {
       "loaded": "{name} is now on the light. Adjust it with the sliders on the device page (the Power sensor shows the total live), then open Configure → Presets → Edit a preset → {name} → Save what the light shows now into it.",
@@ -1038,13 +1033,6 @@
       "options": {
         "yes": "Yes",
         "no": "No"
-      }
-    },
-    "lamp_controller": {
-      "options": {
-        "home_assistant": "Home Assistant",
-        "device": "Week Aqua",
-        "back": "Return to steps"
       }
     }
   }
