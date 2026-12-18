@@ -572,6 +572,7 @@ class WeekAquaDevice:
             self._not_seen_timer = None
         ir.async_delete_issue(self.hass, DOMAIN, f"not_seen_{self.address}")
         self._notify_connection()
+        self.device_schedule.request_sync()
 
     @callback
     def _gone(self, _service_info) -> None:

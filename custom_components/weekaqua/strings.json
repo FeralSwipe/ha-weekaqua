@@ -140,6 +140,27 @@
   },
   "options": {
     "step": {
+      "device_schedule": {
+        "title": "Schedule controller and lamp profiles",
+        "description": "Choose whether Home Assistant or the lamp runs the schedule. The lamp stores one daily window. Home Assistant uploads the weekday or weekend profile at midnight and retries if the lamp is offline. An end time of 00:00 means midnight at the end of the day.",
+        "data": {
+          "mode": "Schedule controller",
+          "weekdays_on": "Mon–Fri · turn on",
+          "weekdays_off": "Mon–Fri · turn off",
+          "weekdays_ramp": "Mon–Fri · fade (minutes)",
+          "weekdays_red": "Mon–Fri · RED",
+          "weekdays_green": "Mon–Fri · GREEN",
+          "weekdays_blue": "Mon–Fri · BLUE",
+          "weekdays_uv": "Mon–Fri · UV",
+          "weekend_on": "Sat–Sun · turn on",
+          "weekend_off": "Sat–Sun · turn off",
+          "weekend_ramp": "Sat–Sun · fade (minutes)",
+          "weekend_red": "Sat–Sun · RED",
+          "weekend_green": "Sat–Sun · GREEN",
+          "weekend_blue": "Sat–Sun · BLUE",
+          "weekend_uv": "Sat–Sun · UV"
+        }
+      },
       "init": {
         "title": "Week Aqua settings",
         "menu_options": {
@@ -378,7 +399,8 @@
         "description": "Current schedule:\n{steps}",
         "menu_options": {
           "add_schedule": "Add or update a step",
-          "remove_schedule": "Remove steps"
+          "remove_schedule": "Remove steps",
+          "device_schedule": "Schedule controller and lamp profiles"
         }
       },
       "light_settings": {
@@ -391,6 +413,7 @@
       }
     },
     "error": {
+      "invalid_device_window": "Choose an end time after the start, or 00:00 for the end of the day.",
       "name_empty": "Enter a name.",
       "name_builtin": "That name is used by one of the app's presets. Choose another.",
       "no_days": "Choose at least one day.",
@@ -421,6 +444,33 @@
     }
   },
   "services": {
+    "set_device_schedule": {
+      "name": "Set lamp schedule settings",
+      "description": "Choose who runs the schedule and save weekday and weekend profiles.",
+      "fields": {
+        "entity_id": {
+          "name": "Light"
+        },
+        "mode": {
+          "name": "Schedule controller"
+        },
+        "weekdays": {
+          "name": "Profile Mon–Fri"
+        },
+        "weekend": {
+          "name": "Profile Sat–Sun"
+        }
+      }
+    },
+    "sync_device_schedule": {
+      "name": "Upload lamp schedule now",
+      "description": "Retry the current schedule upload or the handover to Home Assistant.",
+      "fields": {
+        "entity_id": {
+          "name": "Light"
+        }
+      }
+    },
     "acclimation_shift": {
       "name": "Move acclimation",
       "description": "Moves the running acclimation program forward (+) or back (−) by days, without reloading the integration. Never before day 1; moving past the end finishes it at the normal schedule.",

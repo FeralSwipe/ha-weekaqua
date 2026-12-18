@@ -16,11 +16,12 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_SCHEDULE, DOMAIN
+from .const import CONF_DEVICE_SCHEDULE, CONF_SCHEDULE, DOMAIN
 from .device import WeekAquaDevice
+from .device_schedule import MODE_DEVICE, MODE_HA, PROFILE_SCHEMA, PROFILES, schedule_settings
 from .schedule import ALL_DAYS, OFF_TARGET, step_key
 from .tank import (
     CANISTER_UNITS,
@@ -37,6 +38,8 @@ SERVICE_ACCLIMATION_PAUSE = "acclimation_pause"
 SERVICE_ACCLIMATION_RESUME = "acclimation_resume"
 SERVICE_SET_STEP = "set_schedule_step"
 SERVICE_REMOVE_STEP = "remove_schedule_step"
+SERVICE_SET_DEVICE_SCHEDULE = "set_device_schedule"
+SERVICE_SYNC_DEVICE_SCHEDULE = "sync_device_schedule"
 SERVICE_RECORD_WATER = "record_water_change"
 SERVICE_REMOVE_WATER = "remove_water_change"
 SERVICE_SET_TANK_INFO = "set_tank_info"
@@ -71,6 +74,12 @@ SET_STEP_SCHEMA = vol.Schema({
     vol.Optional("replace"): cv.string,  # the step being edited (its time, or e.g. "sunset-30")
 })
 REMOVE_STEP_SCHEMA = vol.Schema({**TARGET, vol.Required("step"): cv.string})
+DEVICE_SCHEDULE_TARGET = {**TARGET, vol.Optional("entity_id"): cv.entity_id}
+SET_DEVICE_SCHEDULE_SCHEMA = vol.Schema({
+    **DEVICE_SCHEDULE_TARGET,
+    vol.Optional("mode"): vol.In((MODE_HA, MODE_DEVICE)),
+    **{vol.Optional(profile): PROFILE_SCHEMA for profile in PROFILES},
+})
 RECORD_WATER_SCHEMA = vol.Schema({
     **TARGET,
     vol.Optional("date"): cv.date,
@@ -137,6 +146,11 @@ def _device(hass: HomeAssistant, call: ServiceCall) -> WeekAquaDevice:
 @callback
 def _entry(hass: HomeAssistant, call: ServiceCall) -> ConfigEntry:
     entry_id = call.data.get(ATTR_CONFIG_ENTRY_ID)
+    if entity_id := call.data.get("entity_id"):
+        entity = er.async_get(hass).async_get(entity_id)
+        if not entity or entity.platform != DOMAIN or not entity.config_entry_id:
+            raise _error("which_light")
+        entry_id = entity.config_entry_id
     if device_id := call.data.get(ATTR_DEVICE_ID):
         dev = dr.async_get(hass).async_get(device_id)
         ours = [
@@ -219,6 +233,18 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     hass.services.async_register(DOMAIN, SERVICE_SET_STEP, set_step, schema=SET_STEP_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_REMOVE_STEP, remove_step, schema=REMOVE_STEP_SCHEMA)
+
+    async def set_device_schedule(call: ServiceCall) -> None:
+        entry = _entry(hass, call)
+        settings = schedule_settings(entry.options.get(CONF_DEVICE_SCHEDULE, {}))
+        settings.update({key: call.data[key] for key in ("mode", *PROFILES) if key in call.data})
+        hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_DEVICE_SCHEDULE: settings})
+
+    async def sync_device_schedule(call: ServiceCall) -> None:
+        await _device(hass, call).device_schedule.async_force_sync()
+
+    hass.services.async_register(DOMAIN, SERVICE_SET_DEVICE_SCHEDULE, set_device_schedule, schema=SET_DEVICE_SCHEDULE_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_SYNC_DEVICE_SCHEDULE, sync_device_schedule, schema=vol.Schema(DEVICE_SCHEDULE_TARGET))
 
     async def record_water(call: ServiceCall) -> None:
         """Record a water change: today or an earlier date (to fill in the history), with the amount in %."""

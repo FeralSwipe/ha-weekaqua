@@ -73,17 +73,24 @@ class CO2Control:
     def window(self, day: date | None = None) -> tuple[datetime | None, datetime | None, str]:
         """(on, off, explanation) for a day; (None, None, why) if CO₂ stays off."""
         sched = self.scheduler
-        if not sched.enabled:
+        device_schedule = sched.device.device_schedule
+        if not sched.enabled and not device_schedule.blocks_ha:
             return None, None, t("ctl_schedule_off")
         day = day or dt_util.now().date()
         tz = dt_util.get_default_time_zone()
-        today = [s for s in sched.steps if day.weekday() in s.get("days", range(7))]
-        ons = [s for s in today if s["target"] != OFF_TARGET]
-        offs = [s for s in today if s["target"] == OFF_TARGET]
-        if not ons or not offs:
-            return None, None, t("ctl_no_steps")
-        first_on = min(datetime.combine(day, sched.run_time(s), tzinfo=tz) for s in ons)
-        last_off = max(datetime.combine(day, sched.effective_time(s), tzinfo=tz) for s in offs)
+        if device_schedule.blocks_ha:
+            programmed = device_schedule.programmed_window(day)
+            if programmed is None:
+                return None, None, t("ctl_no_steps")
+            first_on, last_off = programmed
+        else:
+            today = [s for s in sched.steps if day.weekday() in s.get("days", range(7))]
+            ons = [s for s in today if s["target"] != OFF_TARGET]
+            offs = [s for s in today if s["target"] == OFF_TARGET]
+            if not ons or not offs:
+                return None, None, t("ctl_no_steps")
+            first_on = min(datetime.combine(day, sched.run_time(s), tzinfo=tz) for s in ons)
+            last_off = max(datetime.combine(day, sched.effective_time(s), tzinfo=tz) for s in offs)
         if last_off <= first_on:
             return None, None, t("ctl_off_before_on")
         on = max(first_on - timedelta(minutes=self.on_before), datetime.combine(day, time(0, 0), tzinfo=tz))
@@ -99,7 +106,7 @@ class CO2Control:
     def pauses(self, day: date | None = None) -> list[tuple[datetime, datetime]]:
         """Siesta pauses inside the day's window: (CO₂ off, CO₂ back on)."""
         on, off, _ = self.window(day)
-        if on is None or not self.siesta_off:
+        if on is None or not self.siesta_off or self.scheduler.device.device_schedule.blocks_ha:
             return []
         sched = self.scheduler
         day = day or dt_util.now().date()

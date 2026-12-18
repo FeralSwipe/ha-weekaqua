@@ -298,12 +298,122 @@ async def test_schedule(hass, client, freezer):
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_device_schedule_profiles_and_handover(hass, client):
+    from datetime import datetime
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.weekaqua.device_schedule import DEFAULT_PROFILE, DeviceSchedule
+
+    entry = await setup(hass)
+    device = entry.runtime_data
+    native = device.device_schedule
+    weekday = {**DEFAULT_PROFILE, "on": "08:30", "off": "21:15", "ramp": 60}
+    weekend = {**DEFAULT_PROFILE, "on": "10:45", "off": "00:00", "ramp": 30, "red": 0}
+    light = "light.b3_0_l600pro_71"
+
+    with patch.object(native, "request_sync"):
+        await hass.services.async_call(DOMAIN, "set_device_schedule", {
+            "entity_id": light, "mode": "device", "weekdays": weekday, "weekend": weekend,
+        }, blocking=True)
+        await hass.async_block_till_done()
+    assert entry.options["device_schedule"]["weekend"]["off"] == "24:00"
+    assert native.blocks_ha and not device.scheduler.ha_active
+    assert hass.states.get("switch.b3_0_l600pro_71_schedule").attributes["ha_schedule_enabled"]
+
+    def at(day, hour=0):
+        return datetime(2026, 12, day, hour, tzinfo=dt_util.get_default_time_zone())
+
+    await native._sync(at(18, 7))  # Friday
+    assert sent(client) == ["FF07000055555555", "FDF1555555555555", "FEF9083021150002", "FBF93B3B3B005555"]
+    await native._sync(at(18, 8))  # same day and profile: skip redundant traffic
+    assert len(sent(client)) == 4
+    await device.scheduler.apply_current()
+    assert len(sent(client)) == 4
+
+    await native._sync(at(19))  # Saturday
+    assert sent(client)[-2:] == ["FEF9104524000001", "FBF9003B3B005555"]
+    await native._sync(at(21))  # Monday, including catch-up after an offline Sunday
+    assert sent(client)[-2:] == ["FEF9083021150002", "FBF93B3B3B005555"]
+
+    # A restart with HA selected must still clear the lamp's timer before HA resumes.
+    restarted = DeviceSchedule(hass, device, entry.entry_id, {"mode": "home_assistant"})
+    await restarted.async_load()
+    assert restarted.blocks_ha
+    device.device_schedule = restarted
+    await restarted._sync(at(21, 12))
+    assert sent(client)[-4:] == ["FF12000055555555", "FDF1555555555555", "FEF9000024000000", "FBF9000000005555"]
+    assert device.scheduler.ha_active
+    await native.async_stop()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_device_schedule_retries_failed_upload_and_validates_profiles(hass, client):
+    from datetime import datetime
+
+    from homeassistant.exceptions import HomeAssistantError
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.weekaqua.device_schedule import DEFAULT_PROFILE
+
+    entry = await setup(hass)
+    native = entry.runtime_data.device_schedule
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(DOMAIN, "set_device_schedule", {
+            "config_entry_id": entry.entry_id, "mode": "device",
+            "weekdays": {**DEFAULT_PROFILE, "on": "20:00", "off": "08:00"},
+        }, blocking=True)
+    assert not native.blocks_ha
+
+    with patch.object(native, "request_sync"):
+        native.update({"mode": "device"})
+    now = datetime(2026, 12, 19, 8, tzinfo=dt_util.get_default_time_zone())
+    with patch("custom_components.weekaqua.device_schedule.dt_util.now", return_value=now), \
+         patch.object(entry.runtime_data, "send", AsyncMock(side_effect=HomeAssistantError("BLE unavailable"))):
+        native._pending = True
+        await native._run()
+    assert native.info["status"] == "error"
+    assert native.blocks_ha
+
+    with patch("custom_components.weekaqua.device_schedule.dt_util.now", return_value=now):
+        native._pending = True
+        await native._run()
+    assert native.info["status"] == "programmed"
+    assert native.info["active_profile"] == "weekend"
+    assert sent(client)[-2:] == ["FEF9090021000000", "FBF93B3B3B005555"]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_device_schedule_options_form(hass, client):
+    from custom_components.weekaqua.device_schedule import DEFAULT_PROFILE
+
+    entry = await setup(hass)
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "schedule"})
+    flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "device_schedule"})
+    assert flow["type"] is FlowResultType.FORM
+    form = {"mode": "home_assistant"}
+    for profile in ("weekdays", "weekend"):
+        form.update({f"{profile}_{key}": value for key, value in DEFAULT_PROFILE.items()})
+        form[f"{profile}_on"] = "09:00:00"
+        form[f"{profile}_off"] = "21:00:00"
+    form["weekend_off"] = "08:00:00"
+    invalid = await hass.config_entries.options.async_configure(flow["flow_id"], form)
+    assert invalid["errors"] == {"weekend_off": "invalid_device_window"}
+    form["weekend_off"] = "00:00:00"
+    saved = await hass.config_entries.options.async_configure(flow["flow_id"], form)
+    assert saved["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["device_schedule"]["weekend"]["off"] == "24:00"
+    assert sent(client) == []
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_schedule_and_display_forms(hass, client):
     entry = await setup(hass)
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     assert flow["menu_options"] == ["presets", "schedule", "acclimation", "co2", "modes", "tank", "alerts", "light_settings"]
     flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "schedule"})
-    assert flow["menu_options"] == ["add_schedule"]
+    assert flow["menu_options"] == ["add_schedule", "device_schedule"]
     flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "add_schedule"})
     bad = await hass.config_entries.options.async_configure(flow["flow_id"],
         {"time": "09:30:00", "target": "Fresh", "brightness": 60, "fade": 45, "days": []})
@@ -317,7 +427,7 @@ async def test_schedule_and_display_forms(hass, client):
 
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "schedule"})
-    assert flow["menu_options"] == ["add_schedule", "remove_schedule"]
+    assert flow["menu_options"] == ["add_schedule", "remove_schedule", "device_schedule"]
     assert "09:30 · On · Fresh 60%" in flow["description_placeholders"]["steps"]
     flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "remove_schedule"})
     await hass.config_entries.options.async_configure(flow["flow_id"], {"remove": ["09:30"]})

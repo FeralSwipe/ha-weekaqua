@@ -5,7 +5,7 @@ Control Week Aqua Bluetooth aquarium lights from Home Assistant, locally, using 
 Made by Flint. Not affiliated with or endorsed by Week Aqua.
 
 <!-- ha-marketplace:exclude-start -->
-[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=alokauz&repository=ha-weekaqua&category=integration)
+[![Open the FeralSwipe fork in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=FeralSwipe&repository=ha-weekaqua&category=integration)
 <!-- ha-marketplace:exclude-end -->
 
 ## Supported lights
@@ -23,7 +23,7 @@ Other Week Aqua lights use different protocols (model codes 5745 and 5747–5752
 - **Light** with brightness and color. The "white" channel is the **UV** channel.
 - **Smooth fades** (`transition`) of any length, for sunrise and sunset automations.
 - The app's presets as light **effects**, so automations can fade straight into a preset.
-- **A built-in schedule** set up under *Configure*: fade to a preset (or off) at set times on chosen days, with an on/off switch and a *Next step* sensor.
+- **Two schedule controllers**: run multi-step fades in Home Assistant or upload a weekday/weekend profile to the lamp's own timer.
 - **Slider or number input** for the channel and fan controls.
 - **Your own presets** with a name, all four channels and optionally a fan speed. They appear in the Preset picker and as effects.
 - **1. R, 2. G, 3. B, 4. UV** sliders (0–100 %) and **5. Fan**, in the device page's Configuration section.
@@ -34,19 +34,10 @@ Other Week Aqua lights use different protocols (model codes 5745 and 5747–5752
 
 ## Installation
 
-Needs Home Assistant 2026.2 or newer.
-
 <!-- ha-marketplace:exclude-start -->
-### Marketplace (Home Assistant 2026.11 and newer)
+### HACS
 
-Click the button above (**Open this repository in the Marketplace**) and choose **Download**. Or, in Home Assistant: **Settings → Marketplace**, search for **Week Aqua**, open it and choose **Download**. The setup opens by itself; no restart needed.
-
-### HACS (Home Assistant 2026.10 and older)
-
-1. In HACS, search for **Week Aqua** (it's in the HACS default list; no custom repository needed).
-2. Open it, choose **Download**, and restart Home Assistant.
-
-When you update Home Assistant to 2026.11 or newer, the integration moves to the Marketplace by itself.
+Add `https://github.com/FeralSwipe/ha-weekaqua` in **HACS → Custom repositories** with category **Integration**. Open the fork in HACS, choose **Download**, and restart Home Assistant. The fork uses the existing `weekaqua` domain and config entries.
 
 ### Manual
 
@@ -88,7 +79,7 @@ Under **Settings → Devices & services → Week Aqua → Configure → Presets*
 
 Your presets appear at the top of the **Preset** picker (most recently used first) and as light effects (`effect: My Reef`), including with `transition`.
 
-## Built-in schedule
+## Home Assistant schedule
 
 Under **Configure → Schedule → Add or update a step**, choose when (a fixed time, or relative to **sunrise** or **sunset**, e.g. sunset −30 min, recalculated daily from your Home Assistant location), a preset (or *Off*), a brightness, a fade duration and the days. **On** steps start fading in at their time; **Off** steps are fully off at their time, with the fade starting earlier, so the light period runs from the On time to the Off time. Each step can also use its own fade curve and smoothness instead of the general fade settings. Saving a step at an existing time replaces it. Example photoperiod:
 
@@ -101,6 +92,18 @@ Under **Configure → Schedule → Add or update a step**, choose when (a fixed 
 - Sensors **All steps**, **Current step** and **Next step** show the schedule on the device page, including the actual channel values of On steps (`channels` attribute). The **Step channels** sensor shows those values directly: the current On step's channels (or the next one's at night), with acclimation, the CO₂ fallback and the power limit applied. The step sensors' icons show what a step does: sunrise (on after off), palette (color change while on) or sunset (off).
 - With `info` logging (see Troubleshooting), every step logs what it does: preset and channel values, fan, fade duration, curve, smoothness, number of steps and the time between them.
 - The **Schedule** switch pauses it. Turning it back on puts the light where the schedule should be right now (continuing a fade in progress).
+
+## Schedule stored on the light
+
+Open **Configure → Schedule → Schedule controller and lamp profiles**, or use **Edit schedule profiles** on either dashboard card. Select **Home Assistant** to run the multi-step schedule, or **Week Aqua** to let the lamp run its own timer. Existing entries default to Home Assistant.
+
+- Set a separate **Mon–Fri** and **Sat–Sun** profile per lamp. Each has one daily on/off window, four channel levels, and one sunrise/sunset length (0, 30, 60, 90, 120 or 150 minutes). The window starts and ends on the same day. Use `00:00` in the off field to end at midnight. The device power budget applies to both profiles.
+- In lamp mode, Home Assistant sets the lamp clock and uploads the appropriate profile on startup, at local midnight and after changes to the current profile. It retries failed uploads every five minutes or when the lamp reappears over Bluetooth. **Upload now** requests a fresh upload. When Home Assistant is offline, the lamp repeats its last uploaded window and spectrum, including across weekday/weekend boundaries.
+- Uploading replaces the lamp's simple timer window and selects that mode. Switching back to Home Assistant clears the device window to all day, then resumes the saved HA schedule once the transfer succeeds. The existing HA steps are saved separately.
+- If a schedule was configured in the official app, select **Home Assistant** and press **Hand control to Home Assistant** to clear that device window and take over. Defaulting to Home Assistant mode on an existing entry does not write to the timer by itself.
+- The lamp reports no live light levels. The card reports successful Bluetooth writes, and HA light entities show the last levels set from HA. The HA multi-step fades, acclimation, temperature dimming and CO₂ brightness interlock apply to HA-managed lighting. If configured, HA's CO₂ plug control uses the uploaded lamp window while HA runs. Manual spectrum changes in lamp mode can change the stored output until the next upload.
+
+The daily timer wire format and compact card layout draw on `novamill/ha-week-aqua`. [Protocol and reference implementation](https://github.com/novamill/ha-week-aqua/blob/main/docs/PROTOCOL.md#command-frames)
 - After a Home Assistant restart the light is also brought back in line with the schedule.
 - Manual changes (sliders, presets, the light) stop a running fade and stay until the next step runs. **Back to schedule** returns to the schedule right away, continuing an interrupted fade.
 - If the light can't be reached when a step runs (e.g. the phone app is connected), the step is retried every 30 s for up to 10 minutes. Every step is written to the log.
@@ -193,6 +196,15 @@ type: custom:weekaqua-panel
 ```
 
 **Edit schedule** (under the day's timeline) adds, changes and removes steps at a fixed time right on the card; sun-based steps and weekdays are set under Configure → Schedule. The same is available as the actions `weekaqua.set_schedule_step` (time, preset or `off`, brightness, fade, optional days and `replace` for the step being changed) and `weekaqua.remove_schedule_step` (the step's time, or e.g. `sunset-30`).
+
+For a compact card with power, brightness, channel controls and the lamp profiles, choose **Week Aqua light card**, or add this to a dashboard:
+
+```yaml
+type: custom:weekaqua-light-card
+entity: light.your_week_aqua_light
+```
+
+Use the light entity for each lamp in a multi-lamp dashboard. Advanced YAML configuration can specify `schedule_entity` if the frontend cannot find the schedule switch automatically. The corresponding actions are `weekaqua.set_device_schedule` and `weekaqua.sync_device_schedule`.
 
 It finds its entities by itself, whatever their entity IDs are. It looks best full width: in a Sections view, set the card's width to full under **Layout**, or put it in a view of type **Panel (single card)**.
 

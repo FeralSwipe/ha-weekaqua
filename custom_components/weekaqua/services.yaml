@@ -1,3 +1,31 @@
+set_device_schedule:
+  fields:
+    entity_id:
+      selector:
+        entity:
+          integration: weekaqua
+    mode:
+      selector:
+        select:
+          options:
+            - label: Home Assistant
+              value: home_assistant
+            - label: Week Aqua
+              value: device
+    weekdays:
+      selector:
+        object:
+    weekend:
+      selector:
+        object:
+
+sync_device_schedule:
+  fields:
+    entity_id:
+      selector:
+        entity:
+          integration: weekaqua
+
 acclimation_shift:
   fields:
     config_entry_id:

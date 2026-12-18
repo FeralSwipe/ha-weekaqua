@@ -20,6 +20,7 @@ from .const import (
     CONF_TANK,
     DEFAULT_ALERTS,
     CONF_CO2,
+    CONF_DEVICE_SCHEDULE,
     CONF_FILTER,
     CONF_MODES,
     DEFAULT_MODES,
@@ -35,6 +36,7 @@ from .acclimation import Acclimation
 from .co2 import CO2Interlock
 from .co2_control import CO2Control
 from .device import WeekAquaDevice
+from .device_schedule import DeviceSchedule
 from .services import async_setup_services
 from .tank import Tank
 from .texts import set_language, t
@@ -95,6 +97,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: WeekAquaConfigEntry) -> 
     device.fade_curve = entry.options.get(CONF_FADE_CURVE, "perceptual")
     device.power_limit = entry.options.get(CONF_POWER_LIMIT, True)
     device.scheduler = WeekAquaScheduler(hass, device, entry.options.get(CONF_SCHEDULE, []))
+    device.device_schedule = DeviceSchedule(hass, device, entry.entry_id, entry.options.get(CONF_DEVICE_SCHEDULE, {}))
+    await device.device_schedule.async_load()
     # Acclimation program: scales On steps and moves Off steps earlier until it
     # reaches the normal schedule, then finishes by itself.
     device.acclimation = Acclimation(hass, entry.entry_id, entry.options.get(CONF_ACCLIMATION))
@@ -147,6 +151,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: WeekAquaConfigEntry) -> 
         # (continuing a fade that was in progress). Not on reloads, so saving a
         # preset doesn't undo a manual change.
         async def _catch_up(_hass: HomeAssistant) -> None:
+            device.device_schedule.start()
             await device.co2_control.catch_up()
             # A maintenance/photo mode continues (or ends, if its time ran out meanwhile)
             if not await device.scheduler.async_resume_modes(after_restart=True):
@@ -155,6 +160,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: WeekAquaConfigEntry) -> 
         entry.async_on_unload(async_at_started(hass, _catch_up))
     else:
         hass.async_create_task(device.scheduler.async_resume_modes(after_restart=False))
+        device.device_schedule.start()
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
 
@@ -164,6 +170,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: WeekAquaConfigEntry) -> 
 LIVE_OPTIONS = {
     CONF_SCHEDULE, CONF_FADE_INTERVAL, CONF_FADE_CURVE, CONF_POWER_LIMIT,
     CONF_MODES, CONF_FILTER, CONF_ACCLIMATION, CONF_ALERTS,
+    CONF_DEVICE_SCHEDULE,
 }
 
 
@@ -191,6 +198,8 @@ async def _async_options_updated(hass: HomeAssistant, entry: WeekAquaConfigEntry
     if CONF_SCHEDULE in changed:
         sched.config_steps = list(new.get(CONF_SCHEDULE, []))
         sched.resolve()
+    if CONF_DEVICE_SCHEDULE in changed:
+        device.device_schedule.update(new.get(CONF_DEVICE_SCHEDULE, {}))
     device.applied_options = new
     sched.reschedule()  # new step times (also for acclimation), and tells the entities
     device.notify_changed()
@@ -200,5 +209,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: WeekAquaConfigEntry) ->
     """Unload a config entry."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
+        await entry.runtime_data.device_schedule.async_stop()
         await entry.runtime_data.async_shutdown()
     return unloaded

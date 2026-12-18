@@ -26,10 +26,10 @@
   "dependencies": [
     "bluetooth_adapters"
   ],
-  "documentation": "https://github.com/alokauz/ha-weekaqua",
+  "documentation": "https://github.com/FeralSwipe/ha-weekaqua",
   "integration_type": "device",
   "iot_class": "assumed_state",
-  "issue_tracker": "https://github.com/alokauz/ha-weekaqua/issues",
+  "issue_tracker": "https://github.com/FeralSwipe/ha-weekaqua/issues",
   "requirements": [],
   "version": "0.14.0b1"
 }

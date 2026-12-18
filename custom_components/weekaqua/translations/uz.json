@@ -140,6 +140,27 @@
   },
   "options": {
     "step": {
+      "device_schedule": {
+        "title": "Jadval boshqaruvi va chiroq profillari",
+        "description": "Jadvalni Home Assistant yoki chiroq bajarishini tanlang. O‘chirish vaqti 00:00 bo‘lsa, kun oxiridagi yarim tun nazarda tutiladi.",
+        "data": {
+          "mode": "Jadval boshqaruvi",
+          "weekdays_on": "Du–Ju · yoqish",
+          "weekdays_off": "Du–Ju · o‘chirish",
+          "weekdays_ramp": "Du–Ju · o‘tish (daqiqa)",
+          "weekdays_red": "Du–Ju · RED",
+          "weekdays_green": "Du–Ju · GREEN",
+          "weekdays_blue": "Du–Ju · BLUE",
+          "weekdays_uv": "Du–Ju · UV",
+          "weekend_on": "Sh–Ya · yoqish",
+          "weekend_off": "Sh–Ya · o‘chirish",
+          "weekend_ramp": "Sh–Ya · o‘tish (daqiqa)",
+          "weekend_red": "Sh–Ya · RED",
+          "weekend_green": "Sh–Ya · GREEN",
+          "weekend_blue": "Sh–Ya · BLUE",
+          "weekend_uv": "Sh–Ya · UV"
+        }
+      },
       "init": {
         "title": "Week Aqua sozlamalari",
         "menu_options": {
@@ -378,7 +399,8 @@
         "description": "Joriy jadval:\n{steps}",
         "menu_options": {
           "add_schedule": "Qadam qoʻshish yoki yangilash",
-          "remove_schedule": "Qadamlarni oʻchirib tashlash"
+          "remove_schedule": "Qadamlarni oʻchirib tashlash",
+          "device_schedule": "Jadval boshqaruvi va chiroq profillari"
         }
       },
       "light_settings": {
@@ -391,6 +413,7 @@
       }
     },
     "error": {
+      "invalid_device_window": "O‘chirish vaqtini yoqishdan keyin yoki kun oxiri uchun 00:00 qilib belgilang.",
       "name_empty": "Nom kiriting.",
       "name_builtin": "Bu nom ilova andozalaridan birida ishlatilgan. Boshqasini tanlang.",
       "no_days": "Kamida bitta kunni tanlang.",
@@ -421,6 +444,33 @@
     }
   },
   "services": {
+    "set_device_schedule": {
+      "name": "Chiroq jadvalini saqlash",
+      "description": "Jadval boshqaruvi va profillarni saqlang.",
+      "fields": {
+        "entity_id": {
+          "name": "Chiroq"
+        },
+        "mode": {
+          "name": "Jadval boshqaruvi"
+        },
+        "weekdays": {
+          "name": "Profil Du–Ju"
+        },
+        "weekend": {
+          "name": "Profil Sh–Ya"
+        }
+      }
+    },
+    "sync_device_schedule": {
+      "name": "Jadvalni hozir yuklash",
+      "description": "Joriy profilni qayta yuklash.",
+      "fields": {
+        "entity_id": {
+          "name": "Chiroq"
+        }
+      }
+    },
     "acclimation_shift": {
       "name": "Moslashtirishni surish",
       "description": "Ishlayotgan moslashtirish dasturini integratsiyani qayta yuklamasdan kunlar boʻyicha oldinga (+) yoki orqaga (−) suradi. Hech qachon 1-kundan oldin emas; oxiridan oʻtkazilsa, odatdagi jadvalda tugaydi.",

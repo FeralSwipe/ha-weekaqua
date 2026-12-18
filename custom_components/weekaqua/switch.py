@@ -44,18 +44,20 @@ class WeekAquaScheduleSwitch(WeekAquaEntity, SwitchEntity, RestoreEntity):
         await super().async_added_to_hass()
         self.async_on_remove(self._scheduler.add_listener(self.async_write_ha_state))
         if (last := await self.async_get_last_state()) is not None:
-            self._scheduler.enabled = last.state != STATE_OFF
+            self._scheduler.enabled = last.attributes.get("ha_schedule_enabled", last.state != STATE_OFF)
 
     @property
     def is_on(self) -> bool:
-        return self._scheduler.enabled
+        return self._scheduler.ha_active
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         from .schedule import describe_step
 
         return {
-            "steps": [describe_step(s, self._device.presets) for s in self._scheduler.steps]
+            "steps": [describe_step(s, self._device.presets) for s in self._scheduler.steps],
+            "ha_schedule_enabled": self._scheduler.enabled,
+            "device_schedule": self._device.device_schedule.info,
         }
 
     async def async_turn_on(self, **kwargs: Any) -> None:

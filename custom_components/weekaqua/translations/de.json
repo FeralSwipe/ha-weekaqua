@@ -140,6 +140,27 @@
   },
   "options": {
     "step": {
+      "device_schedule": {
+        "title": "Zeitplansteuerung und Lampenprofile",
+        "description": "Wähle, ob Home Assistant oder die Lampe den Zeitplan ausführt. Aus um 00:00 bedeutet Mitternacht am Ende des Tages.",
+        "data": {
+          "mode": "Zeitplansteuerung",
+          "weekdays_on": "Mo–Fr · Einschalten",
+          "weekdays_off": "Mo–Fr · Ausschalten",
+          "weekdays_ramp": "Mo–Fr · Überblendung (Minuten)",
+          "weekdays_red": "Mo–Fr · RED",
+          "weekdays_green": "Mo–Fr · GREEN",
+          "weekdays_blue": "Mo–Fr · BLUE",
+          "weekdays_uv": "Mo–Fr · UV",
+          "weekend_on": "Sa–So · Einschalten",
+          "weekend_off": "Sa–So · Ausschalten",
+          "weekend_ramp": "Sa–So · Überblendung (Minuten)",
+          "weekend_red": "Sa–So · RED",
+          "weekend_green": "Sa–So · GREEN",
+          "weekend_blue": "Sa–So · BLUE",
+          "weekend_uv": "Sa–So · UV"
+        }
+      },
       "init": {
         "title": "Week Aqua Einstellungen",
         "menu_options": {
@@ -378,7 +399,8 @@
         "description": "Aktueller Zeitplan:\n{steps}",
         "menu_options": {
           "add_schedule": "Schritt hinzufügen oder ändern",
-          "remove_schedule": "Schritte entfernen"
+          "remove_schedule": "Schritte entfernen",
+          "device_schedule": "Zeitplansteuerung und Lampenprofile"
         }
       },
       "light_settings": {
@@ -391,6 +413,7 @@
       }
     },
     "error": {
+      "invalid_device_window": "Die Ausschaltzeit muss nach der Einschaltzeit liegen. 00:00 bedeutet Tagesende.",
       "name_empty": "Gib einen Namen ein.",
       "name_builtin": "Dieser Name gehört zu einem Preset der App. Wähle einen anderen.",
       "no_days": "Wähle mindestens einen Tag.",
@@ -421,6 +444,33 @@
     }
   },
   "services": {
+    "set_device_schedule": {
+      "name": "Zeitplan speichern",
+      "description": "Steuerung und Profile speichern.",
+      "fields": {
+        "entity_id": {
+          "name": "Lampe"
+        },
+        "mode": {
+          "name": "Zeitplansteuerung"
+        },
+        "weekdays": {
+          "name": "Profil Mo–Fr"
+        },
+        "weekend": {
+          "name": "Profil Sa–So"
+        }
+      }
+    },
+    "sync_device_schedule": {
+      "name": "Zeitplan jetzt übertragen",
+      "description": "Übertragung für das aktuelle Profil erneut versuchen.",
+      "fields": {
+        "entity_id": {
+          "name": "Lampe"
+        }
+      }
+    },
     "acclimation_shift": {
       "name": "Eingewöhnung verschieben",
       "description": "Verschiebt das laufende Eingewöhnungsprogramm um Tage vor (+) oder zurück (−), ohne die Integration neu zu laden. Nie vor Tag 1; über das Ende hinaus endet es beim normalen Zeitplan.",

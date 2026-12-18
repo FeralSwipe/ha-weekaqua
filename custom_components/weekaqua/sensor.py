@@ -72,7 +72,7 @@ class WeekAquaNextStep(WeekAquaEntity, SensorEntity):
 
     def _next(self):
         """('step', step, when) or ('co2', 'on'/'off', when), whichever comes first."""
-        if not self._scheduler.enabled:
+        if not self._scheduler.ha_active:
             return None
         step, when = self._scheduler.next_step()
         co2 = self._device.co2_control.next_event() if self._device.co2_control else None
@@ -140,7 +140,9 @@ class WeekAquaCurrentStep(WeekAquaEntity, SensorEntity):
 
     @property
     def native_value(self) -> str | None:
-        if not self._scheduler.enabled:
+        if self._device.device_schedule.blocks_ha:
+            return t("schedule_on_lamp")
+        if not self._scheduler.ha_active:
             return t("schedule_off")
         step, _ = self._scheduler.last_step()
         if step is None:
@@ -149,7 +151,7 @@ class WeekAquaCurrentStep(WeekAquaEntity, SensorEntity):
 
     @property
     def icon(self) -> str:
-        if not self._scheduler.enabled:
+        if not self._scheduler.ha_active:
             return "mdi:calendar-remove"
         step, when = self._scheduler.last_step()
         if step is None:
@@ -159,7 +161,7 @@ class WeekAquaCurrentStep(WeekAquaEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         step, when = self._scheduler.last_step()
-        if not self._scheduler.enabled or step is None:
+        if not self._scheduler.ha_active or step is None:
             return {}
         attrs = {"started": when.isoformat(), "kind": self._scheduler.step_kind(step, when)}
         if step["target"] != OFF_TARGET:
@@ -189,7 +191,7 @@ class WeekAquaScheduleSteps(WeekAquaEntity, SensorEntity):
         factor = sched.acclimation_factor()
         # (time, order at the same minute, kind, text): CO₂ on before a light step, CO₂ off after it
         timed = []
-        for step in sched.steps:
+        for step in (() if self._device.device_schedule.blocks_ha else sched.steps):
             at = sched.effective_time(step).strftime("%H:%M")
             if step["target"] == OFF_TARGET:
                 kind = "siesta" if sched.is_siesta_off(step) else "off"
@@ -210,6 +212,8 @@ class WeekAquaScheduleSteps(WeekAquaEntity, SensorEntity):
 
     @property
     def native_value(self) -> str:
+        if self._device.device_schedule.blocks_ha:
+            return t("schedule_on_lamp")
         if not self._scheduler.steps:
             return t("no_steps")
         summary = " | ".join(e["text"] for e in self._timeline())
@@ -421,7 +425,7 @@ class WeekAquaStepChannels(WeekAquaEntity, SensorEntity):
     def _pick(self):
         """(step, 'now' or 'next', when) for the On step to show."""
         sched = self._scheduler
-        if not sched.steps:
+        if not sched.steps or self._device.device_schedule.blocks_ha:
             return None
         step, when = sched.last_step()
         if step is not None and step["target"] != OFF_TARGET:

@@ -7,6 +7,7 @@ DOMAIN = "weekaqua"
 CONF_PRESETS = "presets"
 # Schedule steps, see schedule.py
 CONF_SCHEDULE = "schedule"
+CONF_DEVICE_SCHEDULE = "device_schedule"
 # Acclimation program settings, see acclimation.py
 CONF_ACCLIMATION = "acclimation"
 # CO₂ interlock settings, see co2.py

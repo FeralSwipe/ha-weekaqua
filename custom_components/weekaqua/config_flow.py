@@ -41,6 +41,7 @@ from .const import (
     CONF_TANK,
     DEFAULT_ALERTS,
     CONF_CO2,
+    CONF_DEVICE_SCHEDULE,
     CONF_FILTER,
     CONF_MODES,
     CUSTOM_LEVELS,
@@ -64,6 +65,7 @@ from .const import (
     total_power,
 )
 from .device import describe_levels
+from .device_schedule import MODE_DEVICE, MODE_HA, PROFILE_SCHEMA, PROFILES, RAMP_MINUTES, schedule_settings
 from .co2 import DEFAULTS as CO2_DEFAULTS
 from .tank import DEFAULTS as TANK_DEFAULTS
 from .co2_control import CONTROLLABLE_DOMAINS as CO2_CONTROLLABLE, DEFAULTS as CO2_CONTROL_DEFAULTS
@@ -238,11 +240,43 @@ class WeekAquaOptionsFlow(OptionsFlow):
         menu = ["add_schedule"]
         if self._steps():
             menu.append("remove_schedule")
+        menu.append("device_schedule")
         presets = self.config_entry.runtime_data.presets
         current = "\n".join(describe_step(self._resolved(s), presets) for s in self._steps()) or t("no_steps_yet")
         return self.async_show_menu(
             step_id="schedule", menu_options=menu, description_placeholders={"steps": current}
         )
+
+    async def async_step_device_schedule(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Choose who runs the schedule and set up both device profiles."""
+        settings = schedule_settings(self.config_entry.options.get(CONF_DEVICE_SCHEDULE, {}))
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            settings["mode"] = user_input["mode"]
+            for name in PROFILES:
+                settings[name] = {field: user_input[f"{name}_{field}"] for field in settings[name]}
+                for field in ("on", "off"):
+                    settings[name][field] = settings[name][field][:5]
+                try:
+                    settings[name] = PROFILE_SCHEMA(settings[name])
+                except vol.Invalid:
+                    errors[f"{name}_off"] = "invalid_device_window"
+            if not errors:
+                return self._save(**{CONF_DEVICE_SCHEDULE: settings})
+
+        fields = {vol.Required("mode", default=settings["mode"]): vol.In({MODE_HA: "Home Assistant", MODE_DEVICE: "Week Aqua"})}
+        for name in PROFILES:
+            profile = settings[name]
+            for key, value in profile.items():
+                if key in ("on", "off"):
+                    selector = TimeSelector()
+                    value = "00:00:00" if value == "24:00" else f"{value}:00"
+                elif key == "ramp":
+                    selector = vol.In(RAMP_MINUTES)
+                else:
+                    selector = PERCENT_SLIDER
+                fields[vol.Required(f"{name}_{key}", default=value)] = selector
+        return self.async_show_form(step_id="device_schedule", data_schema=vol.Schema(fields), errors=errors)
 
     async def async_step_tank(
         self, user_input: dict[str, Any] | None = None

@@ -80,7 +80,10 @@ class WeekAquaBackToScheduleButton(WeekAquaEntity, ButtonEntity):
         else:
             # Filter/CO₂ still off after maintenance mode ended by itself
             await sched.restore_equipment()
-            await sched.apply_current(min_transition=60, source=t("src_back"))
+            if self._device.device_schedule.blocks_ha:
+                self._device.device_schedule.request_sync(force=True)
+            else:
+                await sched.apply_current(min_transition=60, source=t("src_back"))
 
 
 class WeekAquaWaterChangedButton(WeekAquaEntity, ButtonEntity):

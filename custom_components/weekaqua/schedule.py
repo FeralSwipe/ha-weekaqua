@@ -146,6 +146,7 @@ class WeekAquaScheduler:
         self._listeners: list[Callable[[], None]] = []
         # Bumped whenever a newer step starts, so a retrying older step gives up.
         self._generation = 0
+        self.light_step_lock = asyncio.Lock()
 
     @callback
     def resolve(self, day=None) -> None:
@@ -171,6 +172,14 @@ class WeekAquaScheduler:
     def _notify(self) -> None:
         for listener in list(self._listeners):
             listener()
+
+    @property
+    def ha_active(self) -> bool:
+        return self.enabled and not self.device.device_schedule.blocks_ha
+
+    @callback
+    def notify_changed(self) -> None:
+        self._notify()
 
     @staticmethod
     def _minutes(t: time) -> int:
@@ -289,7 +298,7 @@ class WeekAquaScheduler:
 
     @callback
     def _fire(self, step: dict[str, Any], now: datetime) -> None:
-        if not self.enabled:
+        if not self.ha_active:
             _LOGGER.info("Schedule is switched off, skipping step %s", step["time"])
         elif self.override:
             _LOGGER.info(
@@ -305,6 +314,8 @@ class WeekAquaScheduler:
 
     async def _run(self, step: dict[str, Any], transition: float, source: str | None = None) -> None:
         """Run a step; if the light can't be reached, keep retrying for a while."""
+        if self.device.device_schedule.blocks_ha:
+            return
         source = source or t("src_schedule", time=step["time"])
         self._generation += 1
         generation = self._generation
@@ -330,7 +341,7 @@ class WeekAquaScheduler:
                 await asyncio.sleep(RETRY_INTERVAL)
                 if (
                     generation != self._generation
-                    or not self.enabled
+                    or not self.ha_active
                     or self.device.target != target_before
                 ):
                     _LOGGER.info(
@@ -443,26 +454,29 @@ class WeekAquaScheduler:
         return (rgb, rgb, rgb, uv)
 
     async def _apply_step(self, step: dict[str, Any], transition: float, source: str | None = None) -> None:
-        interval = float(step["smoothness"]) if step.get("smoothness") else None
-        curve = step.get("curve") or None
-        if step["target"] == OFF_TARGET:
-            await self.device.set_levels((0, 0, 0, 0), transition, interval, curve, source=source)
-        elif step["target"] in self.device.presets:
-            co2 = self.co2_factor()
-            scale = self.channel_scales(step)
-            self._co2_factor_applied = co2
-            if co2 < 1:
-                self._co2_message(
-                    t("co2_fallback_msg", reason=self.co2.ready()[1], time=step["time"],
-                      fallback=self.co2.fallback, lead=self.co2.lead)
+        async with self.light_step_lock:
+            if self.device.device_schedule.blocks_ha:
+                return
+            interval = float(step["smoothness"]) if step.get("smoothness") else None
+            curve = step.get("curve") or None
+            if step["target"] == OFF_TARGET:
+                await self.device.set_levels((0, 0, 0, 0), transition, interval, curve, source=source)
+            elif step["target"] in self.device.presets:
+                co2 = self.co2_factor()
+                scale = self.channel_scales(step)
+                self._co2_factor_applied = co2
+                if co2 < 1:
+                    self._co2_message(
+                        t("co2_fallback_msg", reason=self.co2.ready()[1], time=step["time"],
+                          fallback=self.co2.fallback, lead=self.co2.lead)
+                    )
+                await self.device.apply_preset(step["target"], transition, scale, interval, curve, source=source)
+            else:
+                _LOGGER.warning(
+                    "Schedule step at %s uses preset %r, which no longer exists",
+                    step["time"],
+                    step["target"],
                 )
-            await self.device.apply_preset(step["target"], transition, scale, interval, curve, source=source)
-        else:
-            _LOGGER.warning(
-                "Schedule step at %s uses preset %r, which no longer exists",
-                step["time"],
-                step["target"],
-            )
 
     def _occurrences(self, now: datetime, backwards: bool):
         """Step datetimes going back (or forward) from now, up to 8 days."""
@@ -501,7 +515,7 @@ class WeekAquaScheduler:
         time; otherwise go there over `min_transition` seconds (0 = instantly).
         jump=True first jumps to where a running fade is now, then continues it.
         """
-        if not self.enabled or not self.steps or self.override:
+        if not self.ha_active or not self.steps or self.override:
             return
         step, when = self.last_step()
         if step is None:
@@ -569,6 +583,10 @@ class WeekAquaScheduler:
         elif self.held:
             self._equipment_message(t("held_after_maintenance", what=self._held_names()), alert=True)
             self._arm_held_reminder()
+        if self.device.device_schedule.blocks_ha:
+            self.device.cancel_fade()
+            self.device.device_schedule.request_sync(force=True)
+            return
         if mode in RESTORE_ON_END:
             await self.apply_current(source=t("src_mode_end"), jump=True)
         else:
@@ -728,7 +746,7 @@ class WeekAquaScheduler:
     def co2_changed(self) -> None:
         """CO₂ became ready or stopped being ready: adjust the light if it's on a step."""
         self._notify()
-        if not self.co2 or not self.co2.enabled or not self.enabled or self.override:
+        if not self.co2 or not self.co2.enabled or not self.ha_active or self.override:
             return
         factor = self.co2_factor()
         step, _when = self.last_step()
@@ -746,7 +764,7 @@ class WeekAquaScheduler:
     def temperature_changed(self) -> None:
         """The water got too hot, or cooled down again: adjust the light if it's on a step."""
         self._notify()
-        if not self.enabled or self.override:
+        if not self.ha_active or self.override:
             return
         step, _when = self.last_step()
         if step is None or step["target"] == OFF_TARGET:
@@ -764,7 +782,7 @@ class WeekAquaScheduler:
     async def set_enabled(self, enabled: bool) -> None:
         self.enabled = enabled
         self._notify()
-        if not enabled and self.co2_control:
+        if not enabled and self.co2_control and not self.device.device_schedule.blocks_ha:
             await self.co2_control.schedule_switched_off()
         if enabled:
             await self.apply_current()

@@ -41,7 +41,7 @@ def _day_events(sched: WeekAquaScheduler, day: date) -> list[tuple[int, int, tup
 def plan_minutes(sched: WeekAquaScheduler, day: date | None = None) -> list[tuple[int, int, int, int]]:
     """Channel levels for each minute of the day (index 0 = 00:00)."""
     day = day or dt_util.now().date()
-    if not sched.enabled or not sched.steps:
+    if not sched.ha_active or not sched.steps:
         return [(0, 0, 0, 0)] * MINUTES
     # The day starts where the previous day ended (its last step, completed)
     previous = _day_events(sched, day - timedelta(days=1))

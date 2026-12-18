@@ -56,6 +56,7 @@ async def async_get_config_entry_diagnostics(
         },
         "schedule": {
             "enabled": sched.enabled,
+            "device_schedule": device.device_schedule.info,
             "override": sched.override_info(),
             "held_off": sched.held,
             "steps": [
