@@ -3124,7 +3124,13 @@ async def test_acclimation_algae_check(hass, client, freezer):
     await morning(10, 13)
     assert len(algae()) == 1                                            # "no" for this stage: not asked again
 
-    await morning(10, 18)                                               # stage 2 (80 %) since 15 Oct, 3 days in
+    # A clock jump can make both timers due. Run the algae check first so this
+    # also covers the daily check arriving after the new stage's question.
+    freezer.move_to(datetime(2026, 10, 18, 10, 0, 0, tzinfo=tz))
+    assert acc.algae_check_due()
+    await acc.async_ask_algae()
+    await acc.async_check()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert len(algae()) == 2 and "80 %" in algae()[1].data["message"]
     # Yes on the phone: asks whether to go back one stage
     hass.bus.async_fire("mobile_app_notification_action", {"action": f"WEEKAQUA|{ADDR}|acclimation|yes"})

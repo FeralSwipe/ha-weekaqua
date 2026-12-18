@@ -380,7 +380,10 @@ class Acclimation:
             return
         if stage != self.state.get("stage_notified"):
             self.state["stage_notified"] = stage
-            self._drop_question()
+            # After a clock jump, the algae check can run before the daily check.
+            # Keep a question that already belongs to this stage.
+            if self.state.get("algae_asked") != self._ask_key():
+                self._drop_question()
             await self._save()
             brightness, shorter = self.values(stage)
             nxt = self.next_change()
