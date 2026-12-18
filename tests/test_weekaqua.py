@@ -328,7 +328,9 @@ async def test_device_schedule_profiles_and_handover(hass, client):
     assert sent(client) == ["FF07000055555555", "FDF1555555555555", "FEF9083021150002", "FBF93B3B3B005555"]
     await native._sync(at(18, 8))  # same day and profile: skip redundant traffic
     assert len(sent(client)) == 4
-    await device.scheduler.apply_current()
+    await device.scheduler._run({"time": "08:00", "target": "Nature", "brightness": 80}, 0)
+    await hass.services.async_call("switch", "turn_off", {"entity_id": "switch.b3_0_l600pro_71_schedule"}, blocking=True)
+    assert device.scheduler.enabled  # native mode leaves the stored HA preference intact
     assert len(sent(client)) == 4
 
     await native._sync(at(19))  # Saturday

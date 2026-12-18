@@ -998,7 +998,7 @@ class WeekAquaPanel extends HTMLElement {
 
   _deviceScheduleHtml(busy) {
     const settings = this._attr("schedule").device_schedule;
-    if (!settings) return "";
+    if (!Array.isArray(settings?.steps)) return "";
     const E = (value) => this._esc(value);
     const t = (key, vars) => E(this._t(key, vars));
     const native = settings.mode === "device";
