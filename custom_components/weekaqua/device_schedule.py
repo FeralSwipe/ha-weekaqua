@@ -1,4 +1,4 @@
-"""Upload a weekday or weekend schedule to a WEK light's daily timer."""
+"""Compile weekly schedule steps to a WEK light's daily timer."""
 
 from __future__ import annotations
 
@@ -53,12 +53,65 @@ PROFILE_SCHEMA = vol.All(
     _validate_profile,
 )
 
+_DAYS = vol.All([vol.All(vol.Coerce(int), vol.Range(min=0, max=6))], vol.Length(min=1, max=7), lambda days: sorted(set(days)))
+_STEP = vol.Any(
+    vol.Schema({
+        vol.Required("action"): "on", vol.Required("time"): _TIME, vol.Required("days"): _DAYS,
+        vol.Required("ramp"): vol.All(vol.Coerce(int), vol.In(RAMP_MINUTES)),
+        **{vol.Required(channel): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)) for channel in CHANNELS},
+    }),
+    vol.Schema({vol.Required("action"): "off", vol.Required("time"): vol.Any(_TIME, "24:00"), vol.Required("days"): _DAYS}),
+)
+_DARK_DAY = {"on": "00:00", "off": "24:00", "ramp": 0, **dict.fromkeys(CHANNELS, 0)}
+
+
+def daily_profiles(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One On/Off pair per day; an empty day runs with all channels off."""
+    daily = []
+    for day in range(7):
+        today = [step for step in steps if day in step["days"]]
+        if not today:
+            daily.append(dict(_DARK_DAY))
+            continue
+        pair = {step["action"]: step for step in today}
+        if len(today) != 2 or pair.keys() != {"on", "off"}:
+            raise vol.Invalid(f"Day {day + 1} needs exactly one On and one Off step")
+        on, off = pair["on"], pair["off"]
+        daily.append(PROFILE_SCHEMA({
+            "on": on["time"], "off": off["time"], "ramp": on["ramp"],
+            **{channel: on[channel] for channel in CHANNELS},
+        }))
+    return daily
+
+
+def _validate_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    daily_profiles(steps)
+    return steps
+
+
+STEPS_SCHEMA = vol.All([_STEP], vol.Length(max=14), _validate_steps)
+
+
+def schedule_steps(settings: dict[str, Any]) -> list[dict[str, Any]]:
+    if "steps" in settings:
+        return settings["steps"]
+    steps = []
+    for name, days in zip(PROFILES, (list(range(5)), [5, 6]), strict=True):
+        profile = settings[name]
+        steps.extend((
+            {"action": "on", "time": profile["on"], "days": days, "ramp": profile["ramp"],
+             **{channel: profile[channel] for channel in CHANNELS}},
+            {"action": "off", "time": profile["off"], "days": days},
+        ))
+    return steps
+
 
 def schedule_settings(options: dict[str, Any]) -> dict[str, Any]:
     """Fill in profiles for existing entries that predate device scheduling."""
     return {
         "mode": options.get("mode", MODE_HA),
         **{name: {**DEFAULT_PROFILE, **options.get(name, {})} for name in PROFILES},
+        **({"steps": options["steps"]} if "steps" in options else {}),
     }
 
 
@@ -81,6 +134,7 @@ class DeviceSchedule:
         self.hass = hass
         self.device = device
         self.settings = schedule_settings(options)
+        self._daily = daily_profiles(schedule_steps(self.settings))
         # Record intent before the first write, including a partial upload or restart.
         self._store = Store(hass, 1, f"weekaqua.device_schedule.{entry_id}")
         self._needs_release = False
@@ -110,8 +164,10 @@ class DeviceSchedule:
             status = "home_assistant"
         return {
             **self.settings,
+            "steps": schedule_steps(self.settings),
+            "today": self._daily[dt_util.now().weekday()],
             "status": status,
-            "active_profile": self._profile if self.settings["mode"] == MODE_DEVICE else None,
+            "active_profile": self._profile if self.settings["mode"] == MODE_DEVICE and "steps" not in self.settings else None,
             "last_sync": self._last_sync.isoformat() if self._last_sync else None,
             "error": error,
         }
@@ -123,9 +179,7 @@ class DeviceSchedule:
         """Use the last successful upload for today's CO₂ window."""
         if self.settings["mode"] != MODE_DEVICE:
             return None
-        profile = self._programmed_profile if day == dt_util.now().date() else self.settings[
-            "weekdays" if day.weekday() < 5 else "weekend"
-        ]
+        profile = self._programmed_profile if day == dt_util.now().date() else self._daily[day.weekday()]
         if profile is None or not any(profile[channel] for channel in CHANNELS):
             return None
         midnight = datetime.combine(day, time(), tzinfo=dt_util.get_default_time_zone())
@@ -157,6 +211,7 @@ class DeviceSchedule:
     def update(self, options: dict[str, Any]) -> None:
         old_mode = self.settings["mode"]
         self.settings = schedule_settings(options)
+        self._daily = daily_profiles(schedule_steps(self.settings))
         if old_mode != self.settings["mode"] and self.blocks_ha and not self.device.scheduler.override:
             self.device.cancel_fade()
         self.request_sync()
@@ -203,7 +258,7 @@ class DeviceSchedule:
             native = self.settings["mode"] == MODE_DEVICE
             if native:
                 self._profile = "weekdays" if now.weekday() < 5 else "weekend"
-                profile = self.settings[self._profile]
+                profile = self._daily[now.weekday()]
                 window, levels = _profile_frames(profile)
                 program = (window, levels, now.date(), now.utcoffset())
                 if self._last_program == program:

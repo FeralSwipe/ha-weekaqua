@@ -18,6 +18,9 @@ set_device_schedule:
     weekend:
       selector:
         object:
+    steps:
+      selector:
+        object:
 
 sync_device_schedule:
   fields:

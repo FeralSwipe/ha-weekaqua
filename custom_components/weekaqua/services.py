@@ -21,7 +21,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import CONF_DEVICE_SCHEDULE, CONF_SCHEDULE, DOMAIN
 from .device import WeekAquaDevice
-from .device_schedule import MODE_DEVICE, MODE_HA, PROFILE_SCHEMA, PROFILES, schedule_settings
+from .device_schedule import MODE_DEVICE, MODE_HA, PROFILE_SCHEMA, PROFILES, STEPS_SCHEMA, schedule_settings, schedule_steps
 from .schedule import ALL_DAYS, OFF_TARGET, step_key
 from .tank import (
     CANISTER_UNITS,
@@ -78,6 +78,7 @@ DEVICE_SCHEDULE_TARGET = {**TARGET, vol.Optional("entity_id"): cv.entity_id}
 SET_DEVICE_SCHEDULE_SCHEMA = vol.Schema({
     **DEVICE_SCHEDULE_TARGET,
     vol.Optional("mode"): vol.In((MODE_HA, MODE_DEVICE)),
+    vol.Optional("steps"): STEPS_SCHEMA,
     **{vol.Optional(profile): PROFILE_SCHEMA for profile in PROFILES},
 })
 RECORD_WATER_SCHEMA = vol.Schema({
@@ -237,7 +238,15 @@ def async_setup_services(hass: HomeAssistant) -> None:
     async def set_device_schedule(call: ServiceCall) -> None:
         entry = _entry(hass, call)
         settings = schedule_settings(entry.options.get(CONF_DEVICE_SCHEDULE, {}))
-        settings.update({key: call.data[key] for key in ("mode", *PROFILES) if key in call.data})
+        legacy = set(PROFILES) & call.data.keys()
+        if "steps" in settings and "steps" not in call.data and legacy:
+            replaced_days = {day for day in range(7) if ("weekdays" if day < 5 else "weekend") in legacy}
+            kept = [{**step, "days": sorted(set(step["days"]) - replaced_days)} for step in settings.pop("steps")]
+            legacy_steps = schedule_steps({**settings, **{key: call.data[key] for key in legacy}})
+            settings["steps"] = [step for step in kept if step["days"]] + [
+                step for step in legacy_steps if replaced_days.issuperset(step["days"])
+            ]
+        settings.update({key: call.data[key] for key in ("mode", *PROFILES, "steps") if key in call.data})
         hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_DEVICE_SCHEDULE: settings})
 
     async def sync_device_schedule(call: ServiceCall) -> None:

@@ -61,10 +61,12 @@ class WeekAquaScheduleSwitch(WeekAquaEntity, SwitchEntity, RestoreEntity):
         }
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self._scheduler.set_enabled(True)
+        if not self._device.device_schedule.blocks_ha:
+            await self._scheduler.set_enabled(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self._scheduler.set_enabled(False)
+        if not self._device.device_schedule.blocks_ha:
+            await self._scheduler.set_enabled(False)
 
 
 class WeekAquaAcclimationSwitch(WeekAquaEntity, SwitchEntity):

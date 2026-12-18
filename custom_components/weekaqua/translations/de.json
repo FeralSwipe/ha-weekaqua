@@ -141,24 +141,14 @@
   "options": {
     "step": {
       "device_schedule": {
-        "title": "Zeitplansteuerung und Lampenprofile",
-        "description": "Wähle, ob Home Assistant oder die Lampe den Zeitplan ausführt. Aus um 00:00 bedeutet Mitternacht am Ende des Tages.",
-        "data": {
-          "mode": "Zeitplansteuerung",
-          "weekdays_on": "Mo–Fr · Einschalten",
-          "weekdays_off": "Mo–Fr · Ausschalten",
-          "weekdays_ramp": "Mo–Fr · Überblendung (Minuten)",
-          "weekdays_red": "Mo–Fr · RED",
-          "weekdays_green": "Mo–Fr · GREEN",
-          "weekdays_blue": "Mo–Fr · BLUE",
-          "weekdays_uv": "Mo–Fr · UV",
-          "weekend_on": "Sa–So · Einschalten",
-          "weekend_off": "Sa–So · Ausschalten",
-          "weekend_ramp": "Sa–So · Überblendung (Minuten)",
-          "weekend_red": "Sa–So · RED",
-          "weekend_green": "Sa–So · GREEN",
-          "weekend_blue": "Sa–So · BLUE",
-          "weekend_uv": "Sa–So · UV"
+        "title": "Zeitplan der Lampe",
+        "description": "Pro Tag sind ein Einschalt- und ein späterer Ausschaltzeitpunkt möglich. Tage ohne Schritte bleiben dunkel.\n\n{mode}\n{steps}",
+        "menu_options": {
+          "lamp_add_on": "Einschalten hinzufügen",
+          "lamp_add_off": "Ausschalten hinzufügen",
+          "lamp_edit": "Schritt bearbeiten",
+          "lamp_remove": "Schritt entfernen",
+          "lamp_save": "Speichern und Steuerung wählen"
         }
       },
       "init": {
@@ -410,10 +400,40 @@
           "power": "Leistungsgrenze",
           "display": "Schieberegler oder Zahleneingabe"
         }
+      },
+      "lamp_edit": {
+        "title": "Schritt bearbeiten",
+        "data": {
+          "step": "Schritt"
+        }
+      },
+      "lamp_remove": {
+        "title": "Schritt entfernen",
+        "data": {
+          "step": "Schritt"
+        }
+      },
+      "lamp_step": {
+        "title": "Schritt",
+        "description": "{action}",
+        "data": {
+          "time": "Uhrzeit",
+          "days": "Wochentage",
+          "ramp": "Überblendung (Minuten)",
+          "red": "R",
+          "green": "G",
+          "blue": "B",
+          "uv": "UV"
+        }
+      },
+      "lamp_save": {
+        "title": "Speichern und Steuerung wählen",
+        "data": {
+          "mode": "Speichern und Steuerung wählen"
+        }
       }
     },
     "error": {
-      "invalid_device_window": "Die Ausschaltzeit muss nach der Einschaltzeit liegen. 00:00 bedeutet Tagesende.",
       "name_empty": "Gib einen Namen ein.",
       "name_builtin": "Dieser Name gehört zu einem Preset der App. Wähle einen anderen.",
       "no_days": "Wähle mindestens einen Tag.",
@@ -425,7 +445,8 @@
       "co2_entity_missing": "Wähle die Entität, die dein CO₂ schaltet.",
       "co2_not_switchable": "Die CO₂-Steuerung braucht eine schaltbare Entität (Schalter, Licht oder Input Boolean), keinen Sensor.",
       "co2_backstop_required": "Richte zuerst einen Aus-Zeitplan oder eine automatische Abschaltung in der Steckdose selbst ein und setze dann dieses Häkchen.",
-      "temp_back_high": "Muss niedriger sein als die Temperatur, ab der gedimmt wird."
+      "temp_back_high": "Muss niedriger sein als die Temperatur, ab der gedimmt wird.",
+      "invalid_device_steps": "Pro aktivem Tag muss ein Einschalten vor einem Ausschalten liegen."
     },
     "abort": {
       "loaded": "{name} ist jetzt auf der Lampe. Passe es mit den Schiebereglern auf der Geräteseite an (der Sensor Leistung zeigt die Gesamtleistung live) und öffne dann Konfigurieren → Presets → Preset bearbeiten → {name} → Aktuelle Anzeige der Lampe darin speichern.",
@@ -459,6 +480,9 @@
         },
         "weekend": {
           "name": "Profil Sa–So"
+        },
+        "steps": {
+          "name": "Zeitplan der Lampe"
         }
       }
     },
@@ -1014,6 +1038,13 @@
       "options": {
         "yes": "Ja",
         "no": "Nein"
+      }
+    },
+    "lamp_controller": {
+      "options": {
+        "home_assistant": "Home Assistant",
+        "device": "Week Aqua",
+        "back": "Zurück zu den Schritten"
       }
     }
   }

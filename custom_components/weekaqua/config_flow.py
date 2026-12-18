@@ -65,7 +65,7 @@ from .const import (
     total_power,
 )
 from .device import describe_levels
-from .device_schedule import MODE_DEVICE, MODE_HA, PROFILE_SCHEMA, PROFILES, RAMP_MINUTES, schedule_settings
+from .device_schedule import DEFAULT_PROFILE, MODE_DEVICE, MODE_HA, RAMP_MINUTES, STEPS_SCHEMA, schedule_settings, schedule_steps
 from .co2 import DEFAULTS as CO2_DEFAULTS
 from .tank import DEFAULTS as TANK_DEFAULTS
 from .co2_control import CONTROLLABLE_DOMAINS as CO2_CONTROLLABLE, DEFAULTS as CO2_CONTROL_DEFAULTS
@@ -201,6 +201,9 @@ class WeekAquaOptionsFlow(OptionsFlow):
     _editing: str = ""
     _prefill: dict[str, Any] | None = None
     _pending: dict[str, Any] = {}
+    _lamp_steps: list[dict[str, Any]] | None = None
+    _lamp_edit_index: int | None = None
+    _lamp_step: dict[str, Any]
 
     def _custom(self) -> dict[str, dict]:
         return dict(self.config_entry.options.get(CONF_PRESETS, {}))
@@ -248,35 +251,99 @@ class WeekAquaOptionsFlow(OptionsFlow):
         )
 
     async def async_step_device_schedule(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Choose who runs the schedule and set up both device profiles."""
+        """Edit a draft so related On and Off steps can be saved together."""
         settings = schedule_settings(self.config_entry.options.get(CONF_DEVICE_SCHEDULE, {}))
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            settings["mode"] = user_input["mode"]
-            for name in PROFILES:
-                settings[name] = {field: user_input[f"{name}_{field}"] for field in settings[name]}
-                for field in ("on", "off"):
-                    settings[name][field] = settings[name][field][:5]
-                try:
-                    settings[name] = PROFILE_SCHEMA(settings[name])
-                except vol.Invalid:
-                    errors[f"{name}_off"] = "invalid_device_window"
-            if not errors:
-                return self._save(**{CONF_DEVICE_SCHEDULE: settings})
+        if self._lamp_steps is None:
+            self._lamp_steps = list(schedule_steps(settings))
+        menu = ["lamp_add_on", "lamp_add_off"]
+        if self._lamp_steps:
+            menu += ["lamp_edit", "lamp_remove"]
+        menu.append("lamp_save")
+        rows = self._lamp_step_choices()
+        return self.async_show_menu(step_id="device_schedule", menu_options=menu, description_placeholders={
+            "mode": "Week Aqua" if settings["mode"] == MODE_DEVICE else "Home Assistant",
+            "steps": "\n".join(rows.values()) or t("no_steps_yet"),
+        })
 
-        fields = {vol.Required("mode", default=settings["mode"]): vol.In({MODE_HA: "Home Assistant", MODE_DEVICE: "Week Aqua"})}
-        for name in PROFILES:
-            profile = settings[name]
-            for key, value in profile.items():
-                if key in ("on", "off"):
-                    selector = TimeSelector()
-                    value = "00:00:00" if value == "24:00" else f"{value}:00"
-                elif key == "ramp":
-                    selector = vol.In(RAMP_MINUTES)
+    def _lamp_step_choices(self) -> dict[str, str]:
+        return {
+            str(index): f"{step['time']} · {t(step['action'])} · {', '.join(day_name(day) for day in step['days'])}"
+            for index, step in enumerate(self._lamp_steps or [])
+        }
+
+    async def async_step_lamp_add_on(self, user_input=None) -> ConfigFlowResult:
+        self._lamp_edit_index = None
+        self._lamp_step = {"action": "on", "time": "09:00", "days": [], "ramp": 0,
+                           **{key: DEFAULT_PROFILE[key] for key in CHANNELS}}
+        return await self.async_step_lamp_step()
+
+    async def async_step_lamp_add_off(self, user_input=None) -> ConfigFlowResult:
+        self._lamp_edit_index = None
+        self._lamp_step = {"action": "off", "time": "21:00", "days": []}
+        return await self.async_step_lamp_step()
+
+    async def async_step_lamp_edit(self, user_input=None) -> ConfigFlowResult:
+        if user_input is not None:
+            self._lamp_edit_index = int(user_input["step"])
+            self._lamp_step = self._lamp_steps[self._lamp_edit_index]
+            return await self.async_step_lamp_step()
+        return self.async_show_form(step_id="lamp_edit", data_schema=vol.Schema({
+            vol.Required("step"): vol.In(self._lamp_step_choices()),
+        }))
+
+    async def async_step_lamp_remove(self, user_input=None) -> ConfigFlowResult:
+        if user_input is not None:
+            self._lamp_steps.pop(int(user_input["step"]))
+            return await self.async_step_device_schedule()
+        return self.async_show_form(step_id="lamp_remove", data_schema=vol.Schema({
+            vol.Required("step"): vol.In(self._lamp_step_choices()),
+        }))
+
+    async def async_step_lamp_step(self, user_input=None) -> ConfigFlowResult:
+        step = self._lamp_step
+        errors = {}
+        if user_input is not None:
+            step = {**step, **user_input, "time": user_input["time"][:5], "days": list(map(int, user_input["days"]))}
+            if not step["days"]:
+                errors["days"] = "no_days"
+            else:
+                if self._lamp_edit_index is None:
+                    self._lamp_steps.append(step)
                 else:
-                    selector = PERCENT_SLIDER
-                fields[vol.Required(f"{name}_{key}", default=value)] = selector
-        return self.async_show_form(step_id="device_schedule", data_schema=vol.Schema(fields), errors=errors)
+                    self._lamp_steps[self._lamp_edit_index] = step
+                return await self.async_step_device_schedule()
+        at = "00:00" if step["time"] == "24:00" else step["time"]
+        fields = {
+            vol.Required("time", default=f"{at}:00"): TimeSelector(),
+            vol.Required("days", default=list(map(str, step["days"]))): SelectSelector(SelectSelectorConfig(
+                options=[SelectOptionDict(value=str(i), label=day_name(i)) for i in ALL_DAYS],
+                multiple=True, mode=SelectSelectorMode.LIST, translation_key="step_days",
+            )),
+        }
+        if step["action"] == "on":
+            fields[vol.Required("ramp", default=step["ramp"])] = vol.In(RAMP_MINUTES)
+            fields.update({vol.Required(key, default=step[key]): PERCENT_SLIDER for key in CHANNELS})
+        return self.async_show_form(step_id="lamp_step", data_schema=vol.Schema(fields), errors=errors,
+                                    description_placeholders={"action": t(step["action"])})
+
+    async def async_step_lamp_save(self, user_input=None) -> ConfigFlowResult:
+        settings = schedule_settings(self.config_entry.options.get(CONF_DEVICE_SCHEDULE, {}))
+        errors = {}
+        if user_input is not None:
+            if user_input["mode"] == "back":
+                return await self.async_step_device_schedule()
+            try:
+                settings["steps"] = STEPS_SCHEMA(self._lamp_steps)
+            except vol.Invalid:
+                errors["base"] = "invalid_device_steps"
+            else:
+                settings["mode"] = user_input["mode"]
+                return self._save(**{CONF_DEVICE_SCHEDULE: settings})
+        return self.async_show_form(step_id="lamp_save", data_schema=vol.Schema({
+            vol.Required("mode", default=settings["mode"]): SelectSelector(SelectSelectorConfig(
+                options=[MODE_HA, MODE_DEVICE, "back"], translation_key="lamp_controller",
+            )),
+        }), errors=errors)
 
     async def async_step_tank(
         self, user_input: dict[str, Any] | None = None

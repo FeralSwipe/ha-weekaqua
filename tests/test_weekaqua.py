@@ -385,27 +385,43 @@ async def test_device_schedule_retries_failed_upload_and_validates_profiles(hass
 
 
 async def test_device_schedule_options_form(hass, client):
-    from custom_components.weekaqua.device_schedule import DEFAULT_PROFILE
-
     entry = await setup(hass)
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "schedule"})
     flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "device_schedule"})
-    assert flow["type"] is FlowResultType.FORM
-    form = {"mode": "home_assistant"}
-    for profile in ("weekdays", "weekend"):
-        form.update({f"{profile}_{key}": value for key, value in DEFAULT_PROFILE.items()})
-        form[f"{profile}_on"] = "09:00:00"
-        form[f"{profile}_off"] = "21:00:00"
-    form["weekend_off"] = "08:00:00"
-    invalid = await hass.config_entries.options.async_configure(flow["flow_id"], form)
-    assert invalid["errors"] == {"weekend_off": "invalid_device_window"}
-    form["weekend_off"] = "00:00:00"
-    saved = await hass.config_entries.options.async_configure(flow["flow_id"], form)
+    assert flow["type"] is FlowResultType.MENU
+    advance = hass.config_entries.options.async_configure
+    flow = await advance(flow["flow_id"], {"next_step_id": "lamp_edit"})
+    flow = await advance(flow["flow_id"], {"step": "3"})
+    flow = await advance(flow["flow_id"], {"time": "08:00:00", "days": ["5", "6"]})
+    flow = await advance(flow["flow_id"], {"next_step_id": "lamp_save"})
+    invalid = await advance(flow["flow_id"], {"mode": "home_assistant"})
+    assert invalid["errors"] == {"base": "invalid_device_steps"}
+    flow = await advance(flow["flow_id"], {"mode": "back"})
+    flow = await advance(flow["flow_id"], {"next_step_id": "lamp_edit"})
+    flow = await advance(flow["flow_id"], {"step": "3"})
+    flow = await advance(flow["flow_id"], {"time": "00:00:00", "days": ["5", "6"]})
+    flow = await advance(flow["flow_id"], {"next_step_id": "lamp_save"})
+    saved = await advance(flow["flow_id"], {"mode": "home_assistant"})
     assert saved["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options["device_schedule"]["weekend"]["off"] == "24:00"
+    assert entry.options["device_schedule"]["steps"][3] == {"action": "off", "time": "00:00", "days": [5, 6]}
     assert sent(client) == []
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+def test_native_steps_allow_arbitrary_days_and_compile_dark_days():
+    from custom_components.weekaqua.device_schedule import STEPS_SCHEMA, daily_profiles, _profile_frames
+
+    steps = [
+        {"action": "on", "time": "08:30", "days": [0, 3], "ramp": 30, "red": 25, "green": 0, "blue": 0, "uv": 0},
+        {"action": "off", "time": "00:00", "days": [0, 3]},
+    ]
+    days = daily_profiles(STEPS_SCHEMA(steps))
+    assert days[0] == days[3]
+    assert _profile_frames(days[0])[0].hex() == "fef9083024000001"
+    assert _profile_frames(days[1])[1].hex() == "fbf9000000005555"
+    with pytest.raises(vol.Invalid):
+        STEPS_SCHEMA([*steps, {**steps[1], "days": [3]}])
 
 
 async def test_schedule_and_display_forms(hass, client):

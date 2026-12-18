@@ -141,24 +141,14 @@
   "options": {
     "step": {
       "device_schedule": {
-        "title": "Schedule controller and lamp profiles",
-        "description": "Choose whether Home Assistant or the lamp runs the schedule. The lamp stores one daily window. Home Assistant uploads the weekday or weekend profile at midnight and retries if the lamp is offline. An end time of 00:00 means midnight at the end of the day.",
-        "data": {
-          "mode": "Schedule controller",
-          "weekdays_on": "Mon–Fri · turn on",
-          "weekdays_off": "Mon–Fri · turn off",
-          "weekdays_ramp": "Mon–Fri · fade (minutes)",
-          "weekdays_red": "Mon–Fri · RED",
-          "weekdays_green": "Mon–Fri · GREEN",
-          "weekdays_blue": "Mon–Fri · BLUE",
-          "weekdays_uv": "Mon–Fri · UV",
-          "weekend_on": "Sat–Sun · turn on",
-          "weekend_off": "Sat–Sun · turn off",
-          "weekend_ramp": "Sat–Sun · fade (minutes)",
-          "weekend_red": "Sat–Sun · RED",
-          "weekend_green": "Sat–Sun · GREEN",
-          "weekend_blue": "Sat–Sun · BLUE",
-          "weekend_uv": "Sat–Sun · UV"
+        "title": "Lamp schedule steps",
+        "description": "Choose one On and one Off per day. Empty days stay dark. Off at 00:00 means the end of the day.\n\n{mode}\n{steps}",
+        "menu_options": {
+          "lamp_add_on": "Add On step",
+          "lamp_add_off": "Add Off step",
+          "lamp_edit": "Edit step",
+          "lamp_remove": "Remove step",
+          "lamp_save": "Save schedule and choose controller"
         }
       },
       "init": {
@@ -410,10 +400,40 @@
           "power": "Power limit",
           "display": "Slider or number input"
         }
+      },
+      "lamp_edit": {
+        "title": "Edit step",
+        "data": {
+          "step": "Step"
+        }
+      },
+      "lamp_remove": {
+        "title": "Remove step",
+        "data": {
+          "step": "Step"
+        }
+      },
+      "lamp_step": {
+        "title": "Step",
+        "description": "{action}",
+        "data": {
+          "time": "Time",
+          "days": "Days",
+          "ramp": "Sunrise and sunset (minutes)",
+          "red": "R",
+          "green": "G",
+          "blue": "B",
+          "uv": "UV"
+        }
+      },
+      "lamp_save": {
+        "title": "Save schedule and choose controller",
+        "data": {
+          "mode": "Save schedule and choose controller"
+        }
       }
     },
     "error": {
-      "invalid_device_window": "Choose an end time after the start, or 00:00 for the end of the day.",
       "name_empty": "Enter a name.",
       "name_builtin": "That name is used by one of the app's presets. Choose another.",
       "no_days": "Choose at least one day.",
@@ -425,7 +445,8 @@
       "co2_entity_missing": "Choose the entity that switches your CO₂.",
       "co2_not_switchable": "CO₂ control needs an entity that can be switched (a switch, light or input boolean), not a sensor.",
       "co2_backstop_required": "Set up an off schedule or auto-off in the plug itself first, then tick this box.",
-      "temp_back_high": "Must be lower than the temperature to dim above."
+      "temp_back_high": "Must be lower than the temperature to dim above.",
+      "invalid_device_steps": "Each used day needs one On and one later Off step."
     },
     "abort": {
       "loaded": "{name} is now on the light. Adjust it with the sliders on the device page (the Power sensor shows the total live), then open Configure → Presets → Edit a preset → {name} → Save what the light shows now into it.",
@@ -459,6 +480,9 @@
         },
         "weekend": {
           "name": "Profile Sat–Sun"
+        },
+        "steps": {
+          "name": "Lamp schedule steps"
         }
       }
     },
@@ -1014,6 +1038,13 @@
       "options": {
         "yes": "Yes",
         "no": "No"
+      }
+    },
+    "lamp_controller": {
+      "options": {
+        "home_assistant": "Home Assistant",
+        "device": "Week Aqua",
+        "back": "Return to steps"
       }
     }
   }

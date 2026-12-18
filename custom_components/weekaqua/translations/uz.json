@@ -141,24 +141,14 @@
   "options": {
     "step": {
       "device_schedule": {
-        "title": "Jadval boshqaruvi va chiroq profillari",
-        "description": "Jadvalni Home Assistant yoki chiroq bajarishini tanlang. O‘chirish vaqti 00:00 bo‘lsa, kun oxiridagi yarim tun nazarda tutiladi.",
-        "data": {
-          "mode": "Jadval boshqaruvi",
-          "weekdays_on": "Du–Ju · yoqish",
-          "weekdays_off": "Du–Ju · o‘chirish",
-          "weekdays_ramp": "Du–Ju · o‘tish (daqiqa)",
-          "weekdays_red": "Du–Ju · RED",
-          "weekdays_green": "Du–Ju · GREEN",
-          "weekdays_blue": "Du–Ju · BLUE",
-          "weekdays_uv": "Du–Ju · UV",
-          "weekend_on": "Sh–Ya · yoqish",
-          "weekend_off": "Sh–Ya · o‘chirish",
-          "weekend_ramp": "Sh–Ya · o‘tish (daqiqa)",
-          "weekend_red": "Sh–Ya · RED",
-          "weekend_green": "Sh–Ya · GREEN",
-          "weekend_blue": "Sh–Ya · BLUE",
-          "weekend_uv": "Sh–Ya · UV"
+        "title": "Chiroq jadvali qadamlari",
+        "description": "Har kun uchun yoqish va undan keyin o‘chirish vaqtini tanlang. Qadamsiz kunlarda chiroq o‘chiq.\n\n{mode}\n{steps}",
+        "menu_options": {
+          "lamp_add_on": "Yoqishni qo‘shish",
+          "lamp_add_off": "O‘chirishni qo‘shish",
+          "lamp_edit": "Qadamni tahrirlash",
+          "lamp_remove": "Qadamni o‘chirish",
+          "lamp_save": "Jadvalni saqlash va boshqaruvni tanlash"
         }
       },
       "init": {
@@ -410,10 +400,40 @@
           "power": "Quvvat cheklovi",
           "display": "Slayder yoki raqam kiritish"
         }
+      },
+      "lamp_edit": {
+        "title": "Qadamni tahrirlash",
+        "data": {
+          "step": "Qadam"
+        }
+      },
+      "lamp_remove": {
+        "title": "Qadamni o‘chirish",
+        "data": {
+          "step": "Qadam"
+        }
+      },
+      "lamp_step": {
+        "title": "Qadam",
+        "description": "{action}",
+        "data": {
+          "time": "Vaqt",
+          "days": "Hafta kunlari",
+          "ramp": "O‘tish (daqiqa)",
+          "red": "R",
+          "green": "G",
+          "blue": "B",
+          "uv": "UV"
+        }
+      },
+      "lamp_save": {
+        "title": "Jadvalni saqlash va boshqaruvni tanlash",
+        "data": {
+          "mode": "Jadvalni saqlash va boshqaruvni tanlash"
+        }
       }
     },
     "error": {
-      "invalid_device_window": "O‘chirish vaqtini yoqishdan keyin yoki kun oxiri uchun 00:00 qilib belgilang.",
       "name_empty": "Nom kiriting.",
       "name_builtin": "Bu nom ilova andozalaridan birida ishlatilgan. Boshqasini tanlang.",
       "no_days": "Kamida bitta kunni tanlang.",
@@ -425,7 +445,8 @@
       "co2_entity_missing": "CO₂ ni yoqib-oʻchiradigan obyektni tanlang.",
       "co2_not_switchable": "CO₂ boshqaruvi uchun sensor emas, yoqib-oʻchirsa boʻladigan obyekt (kalit, chiroq yoki mantiqiy kiritish) kerak.",
       "co2_backstop_required": "Avval rozetkaning oʻzida oʻchirish jadvali yoki avtomatik oʻchirishni sozlang, keyin bu belgini qoʻying.",
-      "temp_back_high": "Xiralashtirish harorati dan past boʻlishi kerak."
+      "temp_back_high": "Xiralashtirish harorati dan past boʻlishi kerak.",
+      "invalid_device_steps": "Har tanlangan kun uchun yoqish va keyin o‘chirish kerak."
     },
     "abort": {
       "loaded": "{name} endi chiroqda. Uni qurilma sahifasidagi slayderlar bilan sozlang (Quvvat sensori jami quvvatni jonli koʻrsatadi), keyin Sozlash → Andozalar → Andozani tahrirlash → {name} → Chiroq hozir koʻrsatayotganini unga saqlash ni oching.",
@@ -459,6 +480,9 @@
         },
         "weekend": {
           "name": "Profil Sh–Ya"
+        },
+        "steps": {
+          "name": "Chiroq jadvali qadamlari"
         }
       }
     },
@@ -1014,6 +1038,13 @@
       "options": {
         "yes": "Ha",
         "no": "Yoʻq"
+      }
+    },
+    "lamp_controller": {
+      "options": {
+        "home_assistant": "Home Assistant",
+        "device": "Week Aqua",
+        "back": "Qadamlarga qaytish"
       }
     }
   }

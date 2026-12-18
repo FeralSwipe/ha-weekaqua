@@ -20,8 +20,12 @@ const I18N = {
     lamp_on_time: "On time", lamp_off_time: "Off time", lamp_ramp: "Sunrise and sunset (min)",
     lamp_hint: "The lamp repeats its last uploaded profile while Home Assistant is offline. Off time 00:00 means midnight at the end of the day.",
     lamp_pending: "Waiting for Bluetooth upload", lamp_programmed: "Profile sent at {time}",
-    lamp_error: "Upload failed. Home Assistant will retry.", lamp_sync: "Upload now", lamp_edit: "Edit schedule profiles",
+    lamp_error: "Upload failed. Home Assistant will retry.", lamp_sync: "Upload now", lamp_edit: "Edit lamp schedule",
     lamp_takeover: "Hand control to Home Assistant",
+    lamp_rows: "Lamp schedule steps", lamp_ha_paused: "Home Assistant steps are paused while the lamp timer is in control.",
+    lamp_step_hint: "Choose one On and one Off step per day. Days without steps stay dark. Off at 00:00 means the end of the day.",
+    lamp_days: "Days of the week", lamp_apply: "Save schedule", lamp_dark: "No lighting window today",
+    lamp_invalid_day: "{day} needs one On step and one later Off step.",
     stops_co2: "Off also stops CO₂", resume_schedule: "Resume schedule",
     acclimation_day: "Acclimation · day {day} · stage {stage} of {stages}", next_change: "Next change {date}",
     fph_title: "Full-power hours · acclimation", planned_now: "h / day planned now",
@@ -69,8 +73,12 @@ const I18N = {
     lamp_on_time: "Включение", lamp_off_time: "Выключение", lamp_ramp: "Рассвет и закат (мин)",
     lamp_hint: "Без Home Assistant светильник повторяет последний загруженный профиль. Выключение в 00:00 означает полночь в конце дня.",
     lamp_pending: "Ожидает загрузки по Bluetooth", lamp_programmed: "Профиль отправлен в {time}",
-    lamp_error: "Ошибка загрузки. Home Assistant повторит попытку.", lamp_sync: "Загрузить сейчас", lamp_edit: "Изменить профили расписания",
+    lamp_error: "Ошибка загрузки. Home Assistant повторит попытку.", lamp_sync: "Загрузить сейчас", lamp_edit: "Изменить шаги светильника",
     lamp_takeover: "Передать управление Home Assistant",
+    lamp_rows: "Шаги расписания светильника", lamp_ha_paused: "Шаги Home Assistant приостановлены, пока расписанием управляет светильник.",
+    lamp_step_hint: "На каждый день выберите один шаг включения и один шаг выключения. Дни без шагов проходят без света. Выключение в 00:00 означает конец дня.",
+    lamp_days: "Дни недели", lamp_apply: "Сохранить расписание", lamp_dark: "Сегодня освещение по расписанию выключено",
+    lamp_invalid_day: "На {day} нужно одно включение и одно выключение после него.",
     stops_co2: "Выключение останавливает и CO₂", resume_schedule: "Возобновить расписание",
     acclimation_day: "Акклиматизация · день {day} · этап {stage} из {stages}", next_change: "Следующее изменение {date}",
     fph_title: "Часы полной мощности · акклиматизация", planned_now: "ч / день по плану сейчас",
@@ -141,7 +149,7 @@ class WeekAquaPanel extends HTMLElement {
     this._schedOpen = false;
     this._form = null;
     this._lampForm = null;
-    this._lampProfile = "weekdays";
+    this._lampStep = null;
     this._confirmRemove = null;
     this._waterForm = null;
     this._waterOpen = false;
@@ -166,6 +174,7 @@ class WeekAquaPanel extends HTMLElement {
     this._entitiesRef = null;
     this._seen = {};
     this._lampForm = null;
+    this._lampStep = null;
     if (this._hass) this._resolve();
     this._render();
   }
@@ -300,13 +309,31 @@ class WeekAquaPanel extends HTMLElement {
     if (!b || b.disabled) return;
     const a = b.dataset.action;
     if (a === "lamp-edit") {
-      const { mode, weekdays, weekend, active_profile } = this._attr("schedule").device_schedule;
-      this._lampForm = { mode, weekdays: { ...weekdays }, weekend: { ...weekend } };
-      this._lampProfile = active_profile || "weekdays";
+      const { mode, steps } = this._attr("schedule").device_schedule;
+      this._lampForm = { mode, steps: steps.map((step) => ({...step, days: [...step.days]})) };
       this._render();
       return;
     }
-    if (a === "lamp-cancel") { this._lampForm = null; this._render(); return; }
+    if (a === "lamp-cancel") { this._lampForm = this._lampStep = null; this._render(); return; }
+    if (a === "lamp-step-add" || a === "lamp-step-edit") {
+      const index = a === "lamp-step-add" ? this._lampForm.steps.length : Number(b.dataset.index);
+      const step = this._lampForm.steps[index] ?? { action: "on", time: "09:00", days: [], ramp: 0, red: 25, green: 25, blue: 25, uv: 0 };
+      this._lampStep = { index, ...step, days: [...step.days] };
+      this._render();
+      return;
+    }
+    if (a === "lamp-step-cancel") { this._lampStep = null; this._render(); return; }
+    if (a === "lamp-step-remove") { this._lampForm.steps.splice(Number(b.dataset.index), 1); this._render(); return; }
+    if (a === "lamp-step-save") {
+      const {index, action, time, days, ramp, red, green, blue, uv} = this._lampStep;
+      if (!days.length) { this._error = this._t("lamp_days"); this._render(); return; }
+      if (![...this.shadowRoot.querySelectorAll("input[data-lamp]:not([type=checkbox])")].every((field) => field.reportValidity())) return;
+      this._lampForm.steps[index] = action === "on" ? {action, time, days, ramp, red, green, blue, uv} : {action, time, days};
+      this._lampStep = null;
+      this._error = "";
+      this._render();
+      return;
+    }
     if (a === "lamp-save") return this._saveLampProfiles();
     if (a === "lamp-sync") return this._callEntity("weekaqua", "sync_device_schedule", "light");
     if (a === "acclimation-pause") return this._acclimation("acclimation_pause");
@@ -375,8 +402,17 @@ class WeekAquaPanel extends HTMLElement {
     if (el.dataset.lamp && this._lampForm) {
       const key = el.dataset.lamp;
       if (key === "mode") this._lampForm.mode = el.value;
-      else if (key === "profile") { this._lampProfile = el.value; this._render(); }
-      else this._lampForm[this._lampProfile][key] = el.type === "time" ? el.value : Number(el.value);
+      else if (key === "day") {
+        const day = Number(el.value);
+        const selected = this._lampStep.days.filter((value) => value !== day);
+        if (el.checked) selected.push(day);
+        this._lampStep.days = selected.sort();
+      } else if (key === "action") {
+        this._lampStep = {ramp: 0, red: 25, green: 25, blue: 25, uv: 0, ...this._lampStep, action: el.value};
+        this._render();
+      } else {
+        this._lampStep[key] = el.type === "time" ? el.value : Number(el.value);
+      }
       return;
     }
     if (el.hasAttribute("data-days")) { this._days = el.value; this._render(); return; }
@@ -937,12 +973,27 @@ class WeekAquaPanel extends HTMLElement {
   }
 
   async _saveLampProfiles() {
-    if (!this._lampForm) return;
-    const valid = [...this.shadowRoot.querySelectorAll("input[data-lamp]")].every((field) => field.reportValidity());
-    if (valid && await this._callEntity("weekaqua", "set_device_schedule", "light", this._lampForm)) {
+    if (!this._lampForm || this._lampStep) return;
+    for (let day = 0; day < 7; day++) {
+      const steps = this._lampForm.steps.filter((step) => step.days.includes(day));
+      if (!steps.length) continue;
+      const on = steps.find((step) => step.action === "on")?.time;
+      const off = steps.find((step) => step.action === "off")?.time;
+      if (steps.length !== 2 || !on || !off || (off !== "00:00" && off <= on)) {
+        this._error = this._t("lamp_invalid_day", {day: this._lampDayLabel(day)});
+        this._render();
+        return;
+      }
+    }
+    if (await this._callEntity("weekaqua", "set_device_schedule", "light", this._lampForm)) {
       this._lampForm = null;
       this._render();
     }
+  }
+
+  _lampDayLabel(index) {
+    return new Intl.DateTimeFormat(this._lang || "en", {weekday: "short", timeZone: "UTC"})
+      .format(new Date(Date.UTC(2024, 0, 1 + index)));
   }
 
   _deviceScheduleHtml(busy) {
@@ -957,22 +1008,34 @@ class WeekAquaPanel extends HTMLElement {
     const select = (key, label, values, current) => `<label>${E(label)}<select data-lamp="${key}" ${busy}>${
       values.map(([value, name]) => `<option value="${E(value)}" ${String(value) === String(current) ? "selected" : ""}>${E(name)}</option>`).join("")
     }</select></label>`;
-    const profileNames = [["weekdays", this._t("weekdays")], ["weekend", this._t("weekend")]];
-    const active = settings[settings.active_profile];
+    const active = settings.today;
+    const dayLabel = (index) => this._lampDayLabel(index);
+    const title = (action) => this._t(action === "on" ? "lamp_on_time" : "lamp_off_time");
+    const steps = this._lampForm?.steps ?? settings.steps ?? [];
+    const editing = Boolean(this._lampForm && !this._lampStep);
+    const rows = steps.map((step, index) => `<div class="line" style="padding:8px 0;border-bottom:1px solid var(--divider-color)">
+      <span><b>${E(step.time === "00:00" && step.action === "off" ? "24:00" : step.time)}</b> ${E(title(step.action))}<br>
+      <span class="muted">${E(step.days.map(dayLabel).join(", "))}</span></span>
+      ${editing ? `<span><button class="control" data-index="${index}" data-action="lamp-step-edit" ${busy}>${t("edit")}</button>
+      <button class="control" data-index="${index}" data-action="lamp-step-remove" ${busy}>${t("remove")}</button></span>` : ""}</div>`).join("");
     const heading = `<section class="step-spectrum"><div class="section-label">${t("device_schedule")}</div>
-      <div class="step-name">${native ? t("lamp") : "Home Assistant"}${active ? ` · ${t(settings.active_profile)} · ${E(active.on)}–${E(active.off)}` : ""}</div>
+      <div class="step-name">${native ? t("lamp") : "Home Assistant"}${native && active ? ` · ${active.red || active.green || active.blue || active.uv ? `${E(active.on)}–${E(active.off)}` : t("lamp_dark")}` : ""}</div>
+      ${native || settings.status !== "home_assistant" ? `<p class="muted">${t("lamp_ha_paused")}</p>` : ""}
       ${status ? `<p class="muted" role="status">${status}</p>` : ""}${settings.error ? `<p class="error">${E(settings.error)}</p>` : ""}`;
     if (!this._lampForm) {
-      return heading + `<div class="controls">${button("lamp-edit", "lamp_edit")}${button("lamp-sync", native || status ? "lamp_sync" : "lamp_takeover")}</div></section>`;
+      return heading + `${native ? rows : ""}<div class="controls">${button("lamp-edit", "lamp_edit")}${button("lamp-sync", native || status ? "lamp_sync" : "lamp_takeover")}</div></section>`;
     }
-    const profile = this._lampForm[this._lampProfile];
-    const time = (key, label) => `<label>${t(label)}<input type="time" data-lamp="${key}" required value="${E(profile[key] === "24:00" ? "00:00" : profile[key])}" ${busy}></label>`;
-    return heading + `<div class="step-bars">${select("mode", this._t("device_schedule"), [["home_assistant", "Home Assistant"], ["device", this._t("lamp")]], this._lampForm.mode)}
-      ${select("profile", this._t("schedule"), profileNames, this._lampProfile)}
-      ${time("on", "lamp_on_time")}${time("off", "lamp_off_time")}</div>
-      ${select("ramp", this._t("lamp_ramp"), [0, 30, 60, 90, 120, 150].map((n) => [n, n]), profile.ramp)}
-      <div class="step-bars">${["red", "green", "blue", "uv"].map((key, index) => `<label>${["R", "G", "B", "UV"][index]} (%) <input type="number" data-lamp="${key}" min="0" max="100" step="1" required value="${E(profile[key])}" ${busy}></label>`).join("")}</div>
-      <p class="muted">${t("lamp_hint")}</p><div class="controls">${button("lamp-save", "save")}${button("lamp-cancel", "cancel")}</div></section>`;
+    const step = this._lampStep;
+    const editor = step ? `<div class="notice">
+      ${select("action", this._t("light"), [["on", title("on")], ["off", title("off")]], step.action)}
+      <label>${t("time")} <input type="time" data-lamp="time" required value="${E(step.time === "24:00" ? "00:00" : step.time)}" ${busy}></label>
+      <fieldset><legend>${t("lamp_days")}</legend>${Array.from({length: 7}, (_, day) => `<label><input type="checkbox" data-lamp="day" value="${day}" ${step.days.includes(day) ? "checked" : ""}> ${E(dayLabel(day))}</label>`).join(" ")}</fieldset>
+      ${step.action === "on" ? select("ramp", this._t("lamp_ramp"), [0, 30, 60, 90, 120, 150].map((n) => [n, n]), step.ramp) +
+        `<div class="step-bars">${["red", "green", "blue", "uv"].map((key, index) => `<label>${["R", "G", "B", "UV"][index]} (%) <input type="number" data-lamp="${key}" min="0" max="100" step="1" required value="${E(step[key])}" ${busy}></label>`).join("")}</div>` : ""}
+      <div class="controls">${button("lamp-step-save", "save")}${button("lamp-step-cancel", "cancel")}</div></div>`
+      : `<div class="controls">${button("lamp-step-add", "add_step")}${button("lamp-save", "lamp_apply")}${button("lamp-cancel", "cancel")}</div>`;
+    return heading + select("mode", this._t("device_schedule"), [["home_assistant", "Home Assistant"], ["device", this._t("lamp")]], this._lampForm.mode) +
+      `<h3>${t("lamp_rows")}</h3>${rows}<p class="muted">${t("lamp_step_hint")}</p>${editor}</section>`;
   }
 
   // ---- the card ------------------------------------------------------------------------
@@ -1019,7 +1082,8 @@ class WeekAquaPanel extends HTMLElement {
       (online ? "" : '<div class="warning">' + E(this._t("offline_warning")) + "</div>") +
       this._hotHtml() +
       this._deviceScheduleHtml(busy) +
-      (runningOnLamp ? "" : '<div class="section-label">' + E(this._t(schedule ? "up_next" : "schedule_paused")) + '</div><div class="next"><time>' + E(when) + "</time>" + E(next.step ? next.step.replace(/^\d\d:\d\d\s*·\s*/, "") : this._t("no_step")) + "</div>" +
+      (runningOnLamp ? `<details><summary>${E(this._t("schedule_paused"))} · Home Assistant</summary><ul>${
+        (this._attr("schedule").steps ?? []).map((step) => `<li>${E(step)}</li>`).join("")}</ul></details>` : '<div class="section-label">' + E(this._t(schedule ? "up_next" : "schedule_paused")) + '</div><div class="next"><time>' + E(when) + "</time>" + E(next.step ? next.step.replace(/^\d\d:\d\d\s*·\s*/, "") : this._t("no_step")) + "</div>" +
         this._timelineHtml() + this._scheduleEditorHtml(busy) + this._stepHtml()) +
       '<div class="controls">' + tiles + "</div>" +
       (schedule || runningOnLamp ? "" : '<button class="resume" data-action="resume" ' + disabled + ">" + this._icon("play-outline") + E(this._t("resume_schedule")) + "</button>") +
